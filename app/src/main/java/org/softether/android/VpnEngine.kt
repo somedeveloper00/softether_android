@@ -57,35 +57,55 @@ class VpnEngine : VpnService() {
 
     @Volatile private var stopped = false
     private var revoked = false
+    private var destroyed = false
     private var worker: Thread? = null
+    private var nextSession: SessionRequest? = null
     // Network changes and stop requests wake the worker even when it is waiting offline.
     private val wakeups = ArrayBlockingQueue<Unit>(1)
     private val notifications get() = getSystemService(NotificationManager::class.java)
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            CONNECT -> if (worker == null) {
+            CONNECT -> {
                 val ip = intent.getStringExtra("ip")
                 val name = intent.getStringExtra("name")
-                val transport = intent.getStringExtra("transport")?.let(Transport::valueOf)
-                if (ip == null || name == null || transport == null) {
+                val transport = Transport.entries.firstOrNull { it.name == intent.getStringExtra("transport") }
+                if (ip != null && name != null && transport != null) {
+                    val session = SessionRequest(ip, name, transport, intent.getIntExtra("tcp", 0),
+                        intent.getIntExtra("udp", 0))
+                    if (worker == null) {
+                        startSession(session)
+                    } else {
+                        nextSession = session
+                        requestStop()
+                    }
+                } else if (worker == null) {
                     stopSelf(startId)
-                    return START_NOT_STICKY
                 }
-                stopped = false
-                revoked = false
-                val label = "$name · ${transport.name}"
-                mutableState.value = TunnelState(name, transport)
-                VpnNotifier.createChannel(this)
-                startForeground(VpnNotifier.ID, VpnNotifier.build(this, label, TunnelPhase.CONNECTING))
-                val tcp = intent.getIntExtra("tcp", 0)
-                val udp = intent.getIntExtra("udp", 0)
-                worker = Thread({ runSession(ip, label, transport, tcp, udp) }, "SoftEther VPN").also { it.start() }
             }
-            STOP -> requestStop()
+            STOP -> {
+                nextSession = null
+                requestStop()
+            }
             else -> if (worker == null) stopSelf(startId)
         }
         return START_NOT_STICKY
+    }
+
+    private data class SessionRequest(
+        val ip: String, val name: String, val transport: Transport, val tcp: Int, val udp: Int,
+    )
+
+    private fun startSession(session: SessionRequest) {
+        stopped = false
+        revoked = false
+        val label = "${session.name} · ${session.transport.name}"
+        mutableState.value = TunnelState(session.name, session.transport)
+        VpnNotifier.createChannel(this)
+        startForeground(VpnNotifier.ID, VpnNotifier.build(this, label, TunnelPhase.CONNECTING))
+        worker = Thread({
+            runSession(session.ip, label, session.transport, session.tcp, session.udp)
+        }, "SoftEther VPN").also { it.start() }
     }
 
     private fun requestStop() {
@@ -101,11 +121,14 @@ class VpnEngine : VpnService() {
     override fun onRevoke() {
         mainExecutor.execute {
             revoked = true
+            nextSession = null
             requestStop()
         }
     }
 
     override fun onDestroy() {
+        destroyed = true
+        nextSession = null
         stopped = true
         wakeups.offer(Unit)
         super.onDestroy()
@@ -179,11 +202,19 @@ class VpnEngine : VpnService() {
                 } finally {
                     mainExecutor.execute {
                         worker = null
-                        stopForeground(STOP_FOREGROUND_REMOVE)
-                        stopSelf()
-                        mutableState.value = TunnelState(
-                            error = if (revoked) "VPN permission was revoked." else failureMessage,
-                        )
+                        if (!destroyed) {
+                            val replacement = nextSession
+                            nextSession = null
+                            if (replacement != null && !revoked) {
+                                startSession(replacement)
+                            } else {
+                                stopForeground(STOP_FOREGROUND_REMOVE)
+                                stopSelf()
+                                mutableState.value = TunnelState(
+                                    error = if (revoked) "VPN permission was revoked." else failureMessage,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -253,6 +284,13 @@ class VpnEngine : VpnService() {
     private fun createTunnel(label: String, handle: Long): ParcelFileDescriptor {
         val info = SeNative.nativeGetIPv4Info(handle)
         check(info != null && info.size >= 5 && info[0].isNotBlank()) { "The relay did not provide an IPv4 address." }
+        val hasGateway = info[2].isNotBlank() && info[2] != "0.0.0.0"
+        val hasDhcpDefault = info.getOrNull(5).orEmpty().split(';').any { route ->
+            route.startsWith("0.0.0.0/0@") && route.substringAfter('@') !in listOf("", "0.0.0.0")
+        }
+        check(hasGateway || hasDhcpDefault) {
+            "The relay did not provide an internet gateway. Choose another relay."
+        }
         val dns = info.slice(3..4).filter { it.isNotBlank() && it != "0.0.0.0" }.distinct()
         check(dns.isNotEmpty()) { "The relay did not provide a DNS server." }
         val mask = InetAddresses.parseNumericAddress(info[1]).address
@@ -260,7 +298,8 @@ class VpnEngine : VpnService() {
         return Builder()
             .setSession(label)
             .setBlocking(true)
-            .setMtu(1500)
+            // Keep tunneled packets small enough for mobile paths with reduced MTU.
+            .setMtu(1280)
             // The upstream native library owns its sockets. Exclude this UID
             // so its tunnel and directory sockets keep using the underlying network.
             .addDisallowedApplication(packageName)
