@@ -1,0 +1,48 @@
+# SoftEther VPN Gate for Android
+
+A portrait Android browser for public VPN Gate relays. Choose a server, then
+choose one of its advertised SoftEther transports. The app saves the latest
+successful directory and uses official VPN Gate mirrors if the primary
+directory fails. Report a bug from the **More** menu.
+
+## Build
+
+Use JDK 21, Android SDK Platform 35, and Android Build Tools 35.0.0. Set
+`ANDROID_HOME` to the SDK directory or open the project in Android Studio.
+Run the Gradle wrapper from the repository root.
+
+```sh
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+```
+
+On Windows, use `gradlew.bat`. The debug APK is at
+`app/build/outputs/apk/debug/app-debug.apk` and supports arm64-v8a,
+armeabi-v7a, and x86_64 on Android 10 and newer.
+
+Gradle downloads and SHA-256 checks the upstream Android release APKs and
+extracts the matching native libraries and hamcore asset. For an offline build,
+place the three upstream Android APKs in `.downloads/` and use the Gradle
+dependency cache. No Windows installation files are required.
+
+## Transport and directory behavior
+
+TCP forces SoftEther's TCP transport. UDP uses native reliable UDP directly
+when the feed publishes a SoftEther UDP port, or through SoftEther NAT
+traversal when the relay advertises UDP support. VPN Gate availability
+varies by relay and network. The app routes IPv4 and uses the relay's DHCP DNS
+servers. Android blocks IPv6 while this IPv4 tunnel is active. The app's own UID
+uses the underlying network for native tunnel sockets and directory requests.
+
+The first successful connection to an IP stores the relay certificate
+fingerprint reported by the native engine. Subsequent connections require the
+same fingerprint before routing device traffic. The public directory supplies
+no certificate identity. HTTP mirrors supply relay metadata and are labeled
+in the browser. The bootstrap mirror list was retrieved on 2026-11-30.
+
+## Upstream
+
+The SoftEther native libraries, hamcore bundle, and JNI interface come from
+[SoftEther VPN 5.2.5191](https://github.com/SoftEtherVPN/SoftEtherVPN/releases/tag/5.2.5191)
+at commit `f0aa69b2b3a314598f65c1c1092d9a877d8b23e2`.
+See the [upstream Android source](https://github.com/SoftEtherVPN/SoftEtherVPN/tree/5.2.5191/SoftEtherVPN-Android)
+and the upstream [license and dependency notices](LICENSE).

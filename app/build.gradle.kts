@@ -1,0 +1,112 @@
+import java.net.URI
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+
+plugins {
+    id("com.android.application") version "8.7.3"
+    id("org.jetbrains.kotlin.android") version "2.0.21"
+    id("org.jetbrains.kotlin.plugin.compose") version "2.0.21"
+    id("org.jetbrains.kotlin.kapt") version "2.0.21"
+}
+
+android {
+    namespace = "org.softether.android"
+    compileSdk = 35
+    defaultConfig {
+        applicationId = "com.saeedbarari.softethergate"
+        minSdk = 29
+        targetSdk = 35
+        versionCode = 1
+        versionName = "0.1.0"
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+    sourceSets["main"].apply {
+        jniLibs.srcDir(rootProject.layout.buildDirectory.dir("softether/jniLibs"))
+        assets.srcDir(rootProject.layout.buildDirectory.dir("softether/assets"))
+    }
+}
+
+kotlin { jvmToolchain(21) }
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+}
+
+dependencies {
+    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("androidx.room:room-runtime:2.6.1")
+    implementation("androidx.room:room-ktx:2.6.1")
+    kapt("androidx.room:room-compiler:2.6.1")
+    implementation("org.jsoup:jsoup:1.18.3")
+    testImplementation("junit:junit:4.13.2")
+}
+
+// The native core, JNI adapter, and hamcore come from the same upstream release.
+// The Kotlin JNI class retains upstream's package name to preserve its ABI.
+val softEtherVersion = "5.2.5191"
+val softEtherApks = mapOf(
+    "arm64-v8a" to "2ebd6cdda04f90e64666b3bc3acf7c08782b601bdb3e1f9bb5d4741321a6ea4b",
+    "armeabi-v7a" to "c7649df11433d3c49f5021f169478b65d79fab4e1acc7e5da2e14f6979119133",
+    "x86_64" to "a89017e5b594ae1aff9bf8ac73c80958492545d8ba336a893bee166c28b27238",
+)
+val softEtherOutput = rootProject.layout.buildDirectory.dir("softether")
+val prepareSoftEther by tasks.registering {
+    inputs.property("version", softEtherVersion)
+    inputs.property("apkDigests", softEtherApks)
+    outputs.dir(softEtherOutput)
+    doLast {
+        val output = softEtherOutput.get().asFile
+        val downloads = rootProject.file(".downloads").apply { mkdirs() }
+        val libraries = listOf("libsoftether.so", "libcedar.so", "libmayaqua.so")
+        for ((abi, sha256) in softEtherApks) {
+            val asset = "softether-vpnclient-android-$softEtherVersion-$abi.apk"
+            val apk = downloads.resolve(asset)
+            fun digest(file: File): String {
+                val hash = MessageDigest.getInstance("SHA-256")
+                file.inputStream().buffered().use { stream ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = stream.read(buffer)
+                        if (count == -1) break
+                        hash.update(buffer, 0, count)
+                    }
+                }
+                return hash.digest().joinToString("") { "%02x".format(it) }
+            }
+            if (!apk.isFile || digest(apk) != sha256) {
+                val temp = downloads.resolve("$asset.part")
+                val url = URI("https://github.com/SoftEtherVPN/SoftEtherVPN/releases/download/$softEtherVersion/$asset")
+                val connection = url.toURL().openConnection().apply {
+                    connectTimeout = 30_000
+                    readTimeout = 60_000
+                }
+                connection.getInputStream().use { input -> temp.outputStream().use { input.copyTo(it) } }
+                check(digest(temp) == sha256) { "SoftEther APK digest mismatch for $abi" }
+                temp.copyTo(apk, overwrite = true)
+                temp.delete()
+            }
+            ZipFile(apk).use { zip ->
+                fun extract(entry: String, destination: File) {
+                    destination.parentFile.mkdirs()
+                    val source = checkNotNull(zip.getEntry(entry)) { "SoftEther APK is missing $entry" }
+                    zip.getInputStream(source).use { input ->
+                        destination.outputStream().use { input.copyTo(it) }
+                    }
+                }
+                for (library in libraries) extract("lib/$abi/$library", output.resolve("jniLibs/$abi/$library"))
+                if (abi == "arm64-v8a") extract("assets/hamcore.se2", output.resolve("assets/hamcore.se2"))
+            }
+        }
+    }
+}
+tasks.named("preBuild") { dependsOn(prepareSoftEther) }
