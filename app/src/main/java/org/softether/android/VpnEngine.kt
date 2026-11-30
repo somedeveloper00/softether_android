@@ -173,6 +173,10 @@ class VpnEngine : VpnService() {
         if (message.startsWith("No DHCP server responded", ignoreCase = true)) {
             return "The relay did not assign an IP address. Try another relay or transport."
         }
+        // The English SoftEther error catalog appends the native error code.
+        if (message.trimEnd().endsWith("(13)")) {
+            return "The relay stopped responding. Select it to retry, or choose another relay."
+        }
         return message.ifBlank { fallback }
     }
 
@@ -208,8 +212,10 @@ class VpnEngine : VpnService() {
         set("ClientOption/Port", "uint", if (tcp > 0) tcp else 443)
         set("ClientOption/PortUDP", "uint", if (transport == Transport.UDP) udp else 0)
         set("ClientOption/HubName", "string", "VPNGATE")
-        // One bidirectional TCP connection can receive DHCP replies immediately.
+        // The first TCP socket is bidirectional so DHCP can complete immediately.
+        // A second socket lets the same session continue if one socket drops.
         set("ClientOption/HalfConnection", "bool", false)
+        set("ClientOption/MaxConnection", "uint", if (transport == Transport.TCP) 2 else 1)
         set("ClientOption/DisableQoS", "bool", true)
         set("ClientOption/NoUdpAcceleration", "bool", true)
         set("ClientAuth/Username", "string", "vpn")
