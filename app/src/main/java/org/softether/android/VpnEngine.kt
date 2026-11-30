@@ -5,20 +5,31 @@ import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.InetAddresses
+import android.net.Network
 import android.net.VpnService
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.softether.android.directory.Relay
 
 internal enum class Transport { TCP, UDP }
 
+internal enum class TunnelPhase(val title: String) {
+    CONNECTING("Connecting"),
+    CONNECTED("Connected"),
+    WAITING_FOR_NETWORK("Waiting for network"),
+    RECONNECTING("Reconnecting"),
+    DISCONNECTING("Disconnecting"),
+}
+
 internal data class TunnelState(
     val server: String = "",
     val transport: Transport? = null,
-    val connected: Boolean = false,
-    val stopping: Boolean = false,
+    val phase: TunnelPhase = TunnelPhase.CONNECTING,
     val error: String? = null,
 ) {
     val active get() = transport != null
@@ -28,6 +39,8 @@ class VpnEngine : VpnService() {
     companion object {
         private const val CONNECT = "connect"
         private const val STOP = "stop"
+        private const val MAX_RETRIES = 5
+        private const val STABLE_CONNECTION_MS = 60_000L
         private val mutableState = MutableStateFlow(TunnelState())
         internal val state = mutableState.asStateFlow()
 
@@ -43,8 +56,10 @@ class VpnEngine : VpnService() {
     }
 
     @Volatile private var stopped = false
-    @Volatile private var revoked = false
+    private var revoked = false
     private var worker: Thread? = null
+    // Network changes and stop requests wake the worker even when it is waiting offline.
+    private val wakeups = ArrayBlockingQueue<Unit>(1)
     private val notifications get() = getSystemService(NotificationManager::class.java)
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -62,7 +77,7 @@ class VpnEngine : VpnService() {
                 val label = "$name · ${transport.name}"
                 mutableState.value = TunnelState(name, transport)
                 VpnNotifier.createChannel(this)
-                startForeground(VpnNotifier.ID, VpnNotifier.build(this, "Connecting to $label", false))
+                startForeground(VpnNotifier.ID, VpnNotifier.build(this, label, TunnelPhase.CONNECTING))
                 val tcp = intent.getIntExtra("tcp", 0)
                 val udp = intent.getIntExtra("udp", 0)
                 worker = Thread({ runSession(ip, label, transport, tcp, udp) }, "SoftEther VPN").also { it.start() }
@@ -75,80 +90,80 @@ class VpnEngine : VpnService() {
 
     private fun requestStop() {
         stopped = true
+        wakeups.offer(Unit)
         if (worker != null) {
-            mutableState.value = mutableState.value.copy(stopping = true)
+            mutableState.value = mutableState.value.copy(phase = TunnelPhase.DISCONNECTING)
         } else {
             stopSelf()
         }
     }
 
     override fun onRevoke() {
-        revoked = true
-        requestStop()
+        mainExecutor.execute {
+            revoked = true
+            requestStop()
+        }
     }
 
     override fun onDestroy() {
         stopped = true
+        wakeups.offer(Unit)
         super.onDestroy()
     }
 
     private fun runSession(ip: String, label: String, transport: Transport, tcp: Int, udp: Int) {
-        var handle = 0L
+        var tunnel: ParcelFileDescriptor? = null
         var failureMessage: String? = null
+        val networks = getSystemService(ConnectivityManager::class.java)
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) { wakeups.offer(Unit) }
+            override fun onLost(network: Network) { wakeups.offer(Unit) }
+            override fun onBlockedStatusChanged(network: Network, blocked: Boolean) { wakeups.offer(Unit) }
+        }
+        var registered = false
         try {
-            val networks = getSystemService(ConnectivityManager::class.java)
-            val network = networks.activeNetwork ?: error("No network connection.")
+            networks.registerDefaultNetworkCallback(callback)
+            registered = true
             SeNative.prepareAndInit(this)
-            if (stopped) return
-            handle = SeNative.nativeConnect(configuration(ip, transport, tcp, udp), false)
-            check(handle != 0L) { "Could not start the SoftEther session." }
-            val deadline = SystemClock.elapsedRealtime() + 40_000L
+            val config = configuration(ip, transport, tcp, udp)
+            var retries = 0
+            var retryAt = 0L
             while (!stopped) {
-                when (SeNative.nativeGetStatus(handle)) {
-                    SeNative.STATUS_CONFIG_OK -> break
-                    SeNative.STATUS_DISCONNECTED, SeNative.STATUS_CONFIG_ERROR ->
-                        error(status(handle, "Relay connection failed."))
-                }
-                check(networks.activeNetwork == network) { "The network changed." }
-                check(SystemClock.elapsedRealtime() < deadline) { "Relay connection timed out." }
-                Thread.sleep(200)
-            }
-            if (stopped) return
-            verifyRelay(ip, handle)
-            val info = SeNative.nativeGetIPv4Info(handle)
-            check(info != null && info.size >= 5 && info[0].isNotBlank()) { "The relay did not provide an IPv4 address." }
-            val dns = info.slice(3..4).filter { it.isNotBlank() && it != "0.0.0.0" }.distinct()
-            check(dns.isNotEmpty()) { "The relay did not provide a DNS server." }
-            val mask = InetAddresses.parseNumericAddress(info[1]).address
-            val prefix = mask.sumOf { Integer.bitCount(it.toInt() and 255) }
-            val tunnel = Builder()
-                .setSession(label)
-                .setBlocking(true)
-                .setMtu(1500)
-                // The upstream native library owns its sockets. Exclude this UID
-                // so its tunnel and directory sockets keep using the underlying network.
-                .addDisallowedApplication(packageName)
-                .addAddress(info[0], prefix)
-                .addRoute("0.0.0.0", 0)
-                .apply { dns.forEach { addDnsServer(it) } }
-                .establish() ?: error("Android could not create the VPN interface.")
-            tunnel.use {
+                val network = awaitNetwork(networks, label, retryAt) ?: return
+                if (stopped) return
+                publishPhase(label, if (retries > 0) TunnelPhase.RECONNECTING else TunnelPhase.CONNECTING)
+                var connectedAt: Long? = null
                 try {
-                    if (stopped) return
-                    SeNative.nativeSetTunFd(handle, it.fd)
-                    mutableState.value = mutableState.value.copy(connected = true)
-                    notifications.notify(VpnNotifier.ID, VpnNotifier.build(this, label, true))
-                    while (!stopped) {
-                        check(networks.activeNetwork == network) { "The network changed." }
-                        check(SeNative.nativeGetStatus(handle) != SeNative.STATUS_DISCONNECTED) {
-                            status(handle, "The relay disconnected.")
-                        }
-                        Thread.sleep(300)
+                    val handle = SeNative.nativeConnect(config, false)
+                    check(handle != 0L) { "Could not start the SoftEther session." }
+                    try {
+                        if (!awaitConfiguration(networks, network, handle)) return
+                        verifyRelay(ip, handle)
+                        if (stopped) return
+                        checkNetwork(networks, network)
+                        val replacement = createTunnel(label, handle)
+                        val previous = tunnel
+                        tunnel = replacement
+                        previous?.close()
+                        if (stopped) return
+                        SeNative.nativeSetTunFd(handle, replacement.fd)
+                        connectedAt = SystemClock.elapsedRealtime()
+                        publishPhase(label, TunnelPhase.CONNECTED)
+                        monitorConnection(networks, network, handle)
+                    } finally {
+                        SeNative.nativeDisconnect(handle)
                     }
-                } finally {
-                    val connectedHandle = handle
-                    handle = 0L
-                    SeNative.nativeDisconnect(connectedHandle)
+                } catch (failure: ConnectionInterrupted) {
+                    if (stopped) return
+                    if (tunnel == null && retries == 0 && !failure.networkChanged) throw failure
+                    if (connectedAt != null &&
+                        SystemClock.elapsedRealtime() - connectedAt >= STABLE_CONNECTION_MS
+                    ) {
+                        retries = 0
+                    }
+                    if (retries == MAX_RETRIES) throw failure
+                    retryAt = SystemClock.elapsedRealtime() + (1_000L shl retries)
+                    retries++
                 }
             }
         } catch (failure: Exception) {
@@ -156,16 +171,103 @@ class VpnEngine : VpnService() {
             Log.d("GateTunnel", "Session ended with ${failure.javaClass.simpleName}")
         } finally {
             try {
-                if (handle != 0L) SeNative.nativeDisconnect(handle)
+                // Keep the old interface routed until a replacement is ready or the session ends.
+                tunnel?.close()
             } finally {
-                mainExecutor.execute {
-                    worker = null
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
-                    mutableState.value = TunnelState(error = if (revoked) "VPN permission was revoked." else failureMessage)
+                try {
+                    if (registered) networks.unregisterNetworkCallback(callback)
+                } finally {
+                    mainExecutor.execute {
+                        worker = null
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                        mutableState.value = TunnelState(
+                            error = if (revoked) "VPN permission was revoked." else failureMessage,
+                        )
+                    }
                 }
             }
         }
+    }
+
+    private fun publishPhase(label: String, phase: TunnelPhase) {
+        mainExecutor.execute {
+            if (!stopped && mutableState.value.phase != phase) {
+                mutableState.value = mutableState.value.copy(phase = phase)
+                notifications.notify(VpnNotifier.ID, VpnNotifier.build(this, label, phase))
+            }
+        }
+    }
+
+    private fun awaitNetwork(networks: ConnectivityManager, label: String, retryAt: Long): Network? {
+        while (!stopped) {
+            val network = networks.activeNetwork
+            if (network == null) {
+                publishPhase(label, TunnelPhase.WAITING_FOR_NETWORK)
+                wakeups.take()
+            } else {
+                val remaining = retryAt - SystemClock.elapsedRealtime()
+                if (remaining <= 0) return network
+                publishPhase(label, TunnelPhase.RECONNECTING)
+                wakeups.poll(remaining, TimeUnit.MILLISECONDS)
+            }
+        }
+        return null
+    }
+
+    private fun awaitConfiguration(networks: ConnectivityManager, network: Network, handle: Long): Boolean {
+        val deadline = SystemClock.elapsedRealtime() + 40_000L
+        while (!stopped) {
+            checkNetwork(networks, network)
+            if (connectionStatus(handle, "Relay connection failed.") == SeNative.STATUS_CONFIG_OK) return true
+            if (SystemClock.elapsedRealtime() >= deadline) throw ConnectionInterrupted("Relay connection timed out.")
+            wakeups.poll(200, TimeUnit.MILLISECONDS)
+        }
+        return false
+    }
+
+    private fun monitorConnection(networks: ConnectivityManager, network: Network, handle: Long) {
+        while (!stopped) {
+            checkNetwork(networks, network)
+            connectionStatus(handle, "The relay disconnected.")
+            wakeups.poll(1, TimeUnit.SECONDS)
+        }
+    }
+
+    private fun checkNetwork(networks: ConnectivityManager, expected: Network) {
+        if (networks.activeNetwork != expected) {
+            throw ConnectionInterrupted("The network changed.", networkChanged = true)
+        }
+    }
+
+    private fun connectionStatus(handle: Long, fallback: String): Int {
+        val current = SeNative.nativeGetStatus(handle)
+        if (current == SeNative.STATUS_DISCONNECTED || current == SeNative.STATUS_CONFIG_ERROR) {
+            throw ConnectionInterrupted(status(handle, fallback))
+        }
+        return current
+    }
+
+    private class ConnectionInterrupted(message: String, val networkChanged: Boolean = false) : Exception(message)
+
+    private fun createTunnel(label: String, handle: Long): ParcelFileDescriptor {
+        val info = SeNative.nativeGetIPv4Info(handle)
+        check(info != null && info.size >= 5 && info[0].isNotBlank()) { "The relay did not provide an IPv4 address." }
+        val dns = info.slice(3..4).filter { it.isNotBlank() && it != "0.0.0.0" }.distinct()
+        check(dns.isNotEmpty()) { "The relay did not provide a DNS server." }
+        val mask = InetAddresses.parseNumericAddress(info[1]).address
+        val prefix = mask.sumOf { Integer.bitCount(it.toInt() and 255) }
+        return Builder()
+            .setSession(label)
+            .setBlocking(true)
+            .setMtu(1500)
+            // The upstream native library owns its sockets. Exclude this UID
+            // so its tunnel and directory sockets keep using the underlying network.
+            .addDisallowedApplication(packageName)
+            .addAddress(info[0], prefix)
+            .addRoute("0.0.0.0", 0)
+            .apply { dns.forEach { addDnsServer(it) } }
+            .establish() ?: error("Android could not create the VPN interface.")
     }
 
     private fun status(handle: Long, fallback: String): String {

@@ -17,20 +17,20 @@ internal object VpnNotifier {
             .createNotificationChannel(NotificationChannel(CHANNEL, "VPN", NotificationManager.IMPORTANCE_LOW))
     }
 
-    fun build(context: Context, title: String, connected: Boolean): Notification {
+    fun build(context: Context, label: String, phase: TunnelPhase): Notification {
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), flags)
         val stop = PendingIntent.getService(context, 1, VpnEngine.stopIntent(context), flags)
         return Notification.Builder(context, CHANNEL)
             .setContentTitle(context.getString(R.string.app_name))
-            .setContentText(title)
+            .setContentText("${phase.title} · $label")
             .setSmallIcon(android.R.drawable.stat_sys_warning)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(open)
             .addAction(Notification.Action.Builder(
                 Icon.createWithResource(context, android.R.drawable.ic_menu_close_clear_cancel),
-                if (connected) "Disconnect" else "Cancel", stop).build())
+                if (phase == TunnelPhase.CONNECTED) "Disconnect" else "Cancel", stop).build())
             .build()
     }
 }

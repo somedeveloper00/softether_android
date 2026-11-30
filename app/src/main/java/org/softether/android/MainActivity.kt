@@ -251,16 +251,11 @@ private fun SessionStrip(state: TunnelState, disconnect: () -> Unit) {
         shape = MaterialTheme.shapes.small) {
         Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            val phase = when {
-                state.stopping -> "Disconnecting"
-                state.connected -> "Connected"
-                else -> "Connecting"
-            }
-            Text(state.error ?: "$phase · ${state.server} · ${state.transport}",
+            Text(state.error ?: "${state.phase.title} · ${state.server} · ${state.transport}",
                 Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             if (state.active) {
-                TextButton(onClick = disconnect, enabled = !state.stopping) {
-                    Text(if (state.connected) "Disconnect" else "Cancel")
+                TextButton(onClick = disconnect, enabled = state.phase != TunnelPhase.DISCONNECTING) {
+                    Text(if (state.phase == TunnelPhase.CONNECTED) "Disconnect" else "Cancel")
                 }
             }
         }
