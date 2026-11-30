@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -38,20 +39,33 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import org.softether.android.directory.Relay
+import org.softether.android.directory.RelayLatency
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -71,8 +85,13 @@ class MainActivity : ComponentActivity() {
         @Suppress("DEPRECATION")
         pending = savedInstanceState?.getParcelable("pending")
         setContent {
-            val colors = if (isSystemInDarkTheme()) darkColorScheme(primary = Color(0xff9fcaff))
-                else lightColorScheme(primary = Color(0xff174b83))
+            val dark = isSystemInDarkTheme()
+            val colors = when {
+                Build.VERSION.SDK_INT >= 31 && dark -> dynamicDarkColorScheme(this)
+                Build.VERSION.SDK_INT >= 31 -> dynamicLightColorScheme(this)
+                dark -> darkColorScheme(primary = Color(0xff9fcaff))
+                else -> lightColorScheme(primary = Color(0xff174b83))
+            }
             MaterialTheme(colorScheme = colors) {
                 Browser(model, ::requestTunnel, { startService(VpnEngine.stopIntent(this)) }, ::reportBug)
             }
@@ -85,7 +104,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestTunnel(relay: Relay, transport: Transport) {
-        if (pending != null || VpnEngine.state.value.active) return
+        if (pending != null) return
         val intent = VpnEngine.connectIntent(this, relay, transport)
         val prompt = VpnService.prepare(this)
         if (prompt == null) {
@@ -138,10 +157,25 @@ private fun Browser(
     val relays by model.relays.collectAsStateWithLifecycle()
     val query by model.query.collectAsStateWithLifecycle()
     val sort by model.sort.collectAsStateWithLifecycle()
+    val latency by model.latency.collectAsStateWithLifecycle()
     val session by VpnEngine.state.collectAsStateWithLifecycle()
+    val list = rememberLazyListState()
+    val accent = MaterialTheme.colorScheme.primary
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val currentRelays by rememberUpdatedState(relays)
+    LaunchedEffect(lifecycle, model, list) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            model.measureVisible(snapshotFlow {
+                list.layoutInfo.visibleItemsInfo.mapNotNull { item ->
+                    currentRelays.getOrNull(item.index)?.takeIf { it.ip == item.key }
+                }
+            })
+        }
+    }
     var sortMenu by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
     var reportFallback by remember { mutableStateOf(false) }
+    var mirrorDialog by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Relay?>(null) }
 
     Scaffold(topBar = {
@@ -159,6 +193,10 @@ private fun Browser(
             Box {
                 TextButton(onClick = { moreMenu = true }) { Text("More") }
                 DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
+                    DropdownMenuItem(text = { Text("Add mirror") }, onClick = {
+                        moreMenu = false
+                        mirrorDialog = true
+                    })
                     DropdownMenuItem(text = { Text("Report a bug") }, onClick = {
                         moreMenu = false
                         reportFallback = !report()
@@ -196,9 +234,22 @@ private fun Browser(
             if (relays.isEmpty() && source != null && query.isNotBlank()) {
                 Text("No servers match your search.", Modifier.padding(16.dp))
             }
-            LazyColumn(Modifier.weight(1f)) {
+            LazyColumn(Modifier.weight(1f).drawWithContent {
+                drawContent()
+                val layout = list.layoutInfo
+                val visible = layout.visibleItemsInfo.size
+                val total = layout.totalItemsCount
+                if (visible in 1 until total && size.height > 0) {
+                    val width = 3.dp.toPx()
+                    val height = (size.height * visible / total).coerceIn(minOf(24.dp.toPx(), size.height), size.height)
+                    val fraction = if (!list.canScrollForward) 1f
+                        else (list.firstVisibleItemIndex.toFloat() / (total - visible)).coerceIn(0f, 1f)
+                    drawRoundRect(accent, Offset(size.width - width - 2.dp.toPx(), (size.height - height) * fraction),
+                        Size(width, height), CornerRadius(width / 2))
+                }
+            }, state = list) {
                 items(relays, key = { it.ip }) { relay ->
-                    RelayRow(relay, onClick = { selected = relay })
+                    RelayRow(relay, latency[relay.ip], onClick = { selected = relay })
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
@@ -209,19 +260,18 @@ private fun Browser(
         ModalBottomSheet(onDismissRequest = { selected = null }) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(relay.country, style = MaterialTheme.typography.titleLarge)
+                Text(countryLabel(relay), style = MaterialTheme.typography.titleLarge)
                 Text(relay.host.ifBlank { relay.ip })
                 if (relay.host.isNotBlank()) Text(relay.ip, style = MaterialTheme.typography.bodySmall)
                 if (relay.logging.isNotBlank()) Text("Relay logging · ${relay.logging}")
-                if (session.active) Text("End the current VPN session to switch servers.")
                 if (relay.tcp != null) {
-                    TextButton(enabled = !session.active, onClick = {
+                    TextButton(onClick = {
                         selected = null
                         connect(relay, Transport.TCP)
                     }) { Text("Connect via TCP") }
                 }
                 if (relay.udp) {
-                    TextButton(enabled = !session.active, onClick = {
+                    TextButton(onClick = {
                         selected = null
                         connect(relay, Transport.UDP)
                     }) { Text("Connect via UDP") }
@@ -229,6 +279,23 @@ private fun Browser(
                 Spacer(Modifier.height(16.dp))
             }
         }
+    }
+    if (mirrorDialog) {
+        var input by remember { mutableStateOf("") }
+        var invalid by remember { mutableStateOf(false) }
+        AlertDialog(onDismissRequest = { mirrorDialog = false },
+            title = { Text("Add fallback mirror") },
+            text = {
+                OutlinedTextField(value = input, onValueChange = { input = it; invalid = false },
+                    singleLine = true, label = { Text("Mirror address") },
+                    supportingText = { Text(if (invalid) "Enter a public IP mirror URL."
+                        else "Enter the mirror IP and port from VPN Gate.") },
+                    isError = invalid)
+            },
+            confirmButton = { TextButton(enabled = input.isNotBlank(), onClick = {
+                if (model.addMirror(input)) mirrorDialog = false else invalid = true
+            }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { mirrorDialog = false }) { Text("Cancel") } })
     }
     if (reportFallback) {
         val clipboard = LocalClipboardManager.current
@@ -254,7 +321,7 @@ private fun SessionStrip(state: TunnelState, disconnect: () -> Unit) {
             Text(state.error ?: "${state.phase.title} · ${state.server} · ${state.transport}",
                 Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             if (state.active) {
-                TextButton(onClick = disconnect, enabled = state.phase != TunnelPhase.DISCONNECTING) {
+                TextButton(onClick = disconnect) {
                     Text(if (state.phase == TunnelPhase.CONNECTED) "Disconnect" else "Cancel")
                 }
             }
@@ -263,18 +330,34 @@ private fun SessionStrip(state: TunnelState, disconnect: () -> Unit) {
 }
 
 @Composable
-private fun RelayRow(relay: Relay, onClick: () -> Unit) {
+private fun RelayRow(relay: Relay, latency: RelayLatency?, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(relay.country.ifBlank { "Unknown country" }, style = MaterialTheme.typography.titleMedium)
+        Text(countryLabel(relay), style = MaterialTheme.typography.titleMedium)
         Text(relay.host.ifBlank { relay.ip }, style = MaterialTheme.typography.bodyMedium)
         val details = listOfNotNull(
-            relay.ping?.let { "$it ms" },
             relay.speed?.let { String.format(Locale.getDefault(), "%.1f Mbps", it / 1_000_000.0) },
-            "TCP".takeIf { relay.tcp != null },
-            "UDP".takeIf { relay.udp },
+            latencyLabel("TCP", latency?.tcp, latency != null).takeIf { relay.tcp != null },
+            latencyLabel("UDP", latency?.udp, latency != null).takeIf { relay.udp },
         )
         Text(details.joinToString("  ·  "), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+            color = MaterialTheme.colorScheme.primary)
     }
+}
+
+private fun latencyLabel(transport: String, milliseconds: Long?, sampled: Boolean) =
+    "$transport ${milliseconds?.let { "$it ms" } ?: if (sampled) "No reply" else "…"}"
+
+private val countryCodesByName by lazy {
+    Locale.getISOCountries().associateBy { Locale("", it).getDisplayCountry(Locale.ENGLISH) } +
+        mapOf("Korea Republic of" to "KR", "Russian Federation" to "RU", "Viet Nam" to "VN",
+            "Iran (ISLAMIC Republic Of)" to "IR", "Taiwan" to "TW")
+}
+
+private fun countryLabel(relay: Relay): String {
+    val name = relay.country.ifBlank { "Unknown country" }
+    val code = relay.countryCode ?: countryCodesByName[name]
+    if (code == null || code.length != 2 || code.any { it !in 'A'..'Z' }) return name
+    val flag = buildString { code.forEach { appendCodePoint(0x1F1E6 + (it - 'A')) } }
+    return "$flag $name"
 }

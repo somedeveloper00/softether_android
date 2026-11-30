@@ -5,6 +5,12 @@ choose one of its advertised SoftEther transports. The app saves the latest
 successful directory and uses official VPN Gate mirrors if the primary
 directory fails. Report a bug from the **More** menu.
 
+Choosing another relay or transport ends the active session before starting
+the new one. The visible rows refresh their TCP and UDP latency every ten
+seconds. A successful probe measures a transport reply and VPN Gate relays
+can still fail to forward internet traffic. The **More** menu also accepts
+fallback mirrors by public IP and port.
+
 ## Build
 
 Use JDK 21, Android SDK Platform 35, and Android Build Tools 35.0.0. Set

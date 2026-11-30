@@ -18,6 +18,7 @@ data class Relay(
     val tcp: Int?,
     val udp: Boolean,
     val udpPort: Int? = null,
+    val countryCode: String? = null,
 )
 
 internal object GateFeed {
@@ -28,6 +29,7 @@ internal object GateFeed {
     private val pingPattern = Regex("""Ping:\s*(\d+)\s*ms""")
     private val speedPattern = Regex("""([\d,.]+)\s*Mbps""")
     private val sessionPattern = Regex("""([\d,]+)\s+sessions?""")
+    private val flagPath = Regex("""/flags/([A-Z]{2})\.png""", RegexOption.IGNORE_CASE)
 
     fun csv(body: String): List<Relay> {
         val lines = body.trimStart('\uFEFF').lineSequence().filter { it.isNotBlank() }.iterator()
@@ -45,7 +47,8 @@ internal object GateFeed {
             val udpPort = port(value("SEUdpPort"))
             relays += Relay(ip, value("HostName"), value("CountryLong"), number(value("Score")),
                 number(value("Ping"))?.toInt(), number(value("Speed")), number(value("NumVpnSessions"))?.toInt(),
-                value("LogType"), port(value("SETcpPort")), udpPort != null, udpPort)
+                value("LogType"), port(value("SETcpPort")), udpPort != null, udpPort,
+                value("CountryShort").takeIf { it.matches(Regex("[A-Za-z]{2}")) }?.uppercase())
         }
         return emptyList()
     }
@@ -66,7 +69,8 @@ internal object GateFeed {
             speedPattern.find(metrics)?.groupValues?.get(1)?.replace(",", "")
                 ?.toDoubleOrNull()?.times(1_000_000)?.toLong(),
             sessionPattern.find(cells[2].text())?.groupValues?.get(1)?.let(::number)?.toInt(),
-            metrics.substringAfter("Logging policy:", "").trim(), tcp, udp != null, port(udp.orEmpty()))
+            metrics.substringAfter("Logging policy:", "").trim(), tcp, udp != null, port(udp.orEmpty()),
+            flagPath.find(cells[0].selectFirst("img")?.attr("src").orEmpty())?.groupValues?.get(1)?.uppercase())
     }
 
     fun mirrorUrls(body: String): List<String> = Regex("""https?://(?:\d{1,3}\.){3}\d{1,3}:\d{1,5}/en/""")
@@ -78,6 +82,15 @@ internal object GateFeed {
             uri.rawPath == "/en/" && uri.rawUserInfo == null && uri.rawQuery == null &&
             uri.rawFragment == null && uri.host?.let(::publicIpv4) == true
     }.getOrDefault(false)
+
+    fun customMirror(input: String): String? = runCatching {
+        val text = input.trim()
+        val uri = URI(if ("://" in text) text else "http://$text")
+        require(uri.path in listOf("", "/", "/en", "/en/"))
+        require(uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null)
+        val port = if (uri.port == -1) if (uri.scheme == "https") 443 else 80 else uri.port
+        URI(uri.scheme, null, uri.host, port, "/en/", null, null).toString().takeIf(::validMirror)
+    }.getOrNull()
 
     private fun publicIpv4(ip: String): Boolean {
         if (!ipPattern.matches(ip)) return false

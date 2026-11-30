@@ -14,7 +14,9 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.room.withTransaction
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -38,17 +40,32 @@ internal interface RelayDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun setSource(source: ListSource)
 }
 
-@Database(entities = [Relay::class, ListSource::class], version = 1, exportSchema = false)
+@Database(entities = [Relay::class, ListSource::class], version = 2, exportSchema = false)
 internal abstract class RelayDatabase : RoomDatabase() {
     abstract fun relays(): RelayDao
+}
+
+private val addCountryCode = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Relay ADD COLUMN countryCode TEXT")
+    }
 }
 
 internal data class DirectorySnapshot(val relays: List<Relay>, val source: ListSource)
 
 internal class GateRepository(private val context: Context) {
-    private val database = Room.databaseBuilder(context, RelayDatabase::class.java, "vpngate.db").build()
+    private val database = Room.databaseBuilder(context, RelayDatabase::class.java, "vpngate.db")
+        .addMigrations(addCountryCode).build()
     private val dao = database.relays()
     private val prefs = context.getSharedPreferences("directory", Context.MODE_PRIVATE)
+
+    fun addMirror(input: String): Boolean {
+        val mirror = GateFeed.customMirror(input) ?: return false
+        val saved = prefs.getString("customMirrors", "").orEmpty().lineSequence().filter(String::isNotBlank)
+        val mirrors = (sequenceOf(mirror) + saved).distinct().take(8).joinToString("\n")
+        prefs.edit().putString("customMirrors", mirrors).apply()
+        return true
+    }
 
     suspend fun cached(): DirectorySnapshot? = database.withTransaction {
         dao.source()?.let { DirectorySnapshot(dao.list(), it) }
@@ -63,7 +80,8 @@ internal class GateRepository(private val context: Context) {
             ?.let(GateFeed::mirrorUrls).orEmpty()
         if (fresh.isNotEmpty()) prefs.edit().putString("mirrors", fresh.joinToString("\n")).apply()
 
-        val snapshot = primaryList ?: (fresh.asSequence() + known + bundled)
+        val custom = prefs.getString("customMirrors", "").orEmpty().lineSequence()
+        val snapshot = primaryList ?: (custom + fresh + known + bundled)
             .filter(GateFeed::validMirror)
             .distinct()
             .take(8)
@@ -90,7 +108,9 @@ internal class GateRepository(private val context: Context) {
         val relays = (html.map { row ->
             val stats = measurements[row.ip]
             row.copy(score = stats?.score ?: row.score, ping = stats?.ping ?: row.ping,
-                speed = stats?.speed ?: row.speed, sessions = stats?.sessions ?: row.sessions)
+                speed = stats?.speed ?: row.speed, sessions = stats?.sessions ?: row.sessions,
+                udpPort = row.udpPort ?: stats?.udpPort, udp = row.udp || stats?.udp == true,
+                countryCode = row.countryCode ?: stats?.countryCode)
         } + csv.filter { it.tcp != null || it.udp }).distinctBy { it.ip }
 
         if (relays.isEmpty()) return null
