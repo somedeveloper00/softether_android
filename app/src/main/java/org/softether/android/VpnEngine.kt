@@ -168,8 +168,13 @@ class VpnEngine : VpnService() {
         }
     }
 
-    private fun status(handle: Long, fallback: String) =
-        SeNative.nativeGetStatusText(handle).ifBlank { fallback }
+    private fun status(handle: Long, fallback: String): String {
+        val message = SeNative.nativeGetStatusText(handle)
+        if (message.startsWith("No DHCP server responded", ignoreCase = true)) {
+            return "The relay did not assign an IP address. Try another relay or transport."
+        }
+        return message.ifBlank { fallback }
+    }
 
     private fun verifyRelay(ip: String, handle: Long) {
         val fingerprint = SeNative.nativeGetConnInfo(handle)?.getOrNull(6)
@@ -203,6 +208,9 @@ class VpnEngine : VpnService() {
         set("ClientOption/Port", "uint", if (tcp > 0) tcp else 443)
         set("ClientOption/PortUDP", "uint", if (transport == Transport.UDP) udp else 0)
         set("ClientOption/HubName", "string", "VPNGATE")
+        // One bidirectional TCP connection can receive DHCP replies immediately.
+        set("ClientOption/HalfConnection", "bool", false)
+        set("ClientOption/DisableQoS", "bool", true)
         set("ClientOption/NoUdpAcceleration", "bool", true)
         set("ClientAuth/Username", "string", "vpn")
         set("ClientAuth/AuthType", "uint", 1)
