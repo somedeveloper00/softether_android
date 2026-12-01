@@ -9,6 +9,20 @@ plugins {
     id("org.jetbrains.kotlin.kapt") version "2.0.21"
 }
 
+fun gitOutput(vararg args: String): String? = runCatching {
+    val git = providers.exec {
+        workingDir(rootProject.projectDir)
+        commandLine("git", "--no-optional-locks", *args)
+        isIgnoreExitValue = true
+    }
+    if (git.result.get().exitValue == 0) git.standardOutput.asText.get().trim() else null
+}.getOrNull()
+
+val buildCommit = gitOutput("rev-parse", "--short=12", "HEAD")
+    ?.takeIf { it.matches(Regex("[0-9a-f]{12,64}")) }
+val hasLocalChanges = buildCommit != null &&
+    gitOutput("status", "--porcelain", "--untracked-files=normal")?.isNotEmpty() == true
+
 android {
     namespace = "org.softether.android"
     compileSdk = 35
@@ -18,6 +32,8 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("String", "GIT_COMMIT", "\"" + buildCommit.orEmpty() + "\"")
+        buildConfigField("boolean", "GIT_DIRTY", hasLocalChanges.toString())
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

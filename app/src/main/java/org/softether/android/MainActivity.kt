@@ -58,6 +58,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -253,6 +254,7 @@ private fun Browser(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
+            BuildFooter()
         }
     }
 
@@ -308,6 +310,26 @@ private fun Browser(
             }) { Text("Copy") } },
             dismissButton = { TextButton(onClick = { reportFallback = false }) { Text("Close") } })
     }
+}
+
+@Composable
+private fun BuildFooter() {
+    val commit = when {
+        BuildConfig.GIT_COMMIT.isEmpty() -> stringResource(R.string.build_commit_unknown)
+        BuildConfig.GIT_DIRTY -> stringResource(R.string.build_commit_with_local_changes, BuildConfig.GIT_COMMIT)
+        else -> BuildConfig.GIT_COMMIT
+    }
+    Text(
+        text = stringResource(
+            R.string.build_details,
+            BuildConfig.VERSION_NAME,
+            stringResource(if (BuildConfig.DEBUG) R.string.build_dev else R.string.build_release),
+            commit,
+        ),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable

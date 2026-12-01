@@ -1,1 +1,8 @@
-<resources><string name="app_name">SoftEther VPN Gate</string></resources>
+<resources>
+    <string name="app_name">SoftEther VPN Gate</string>
+    <string name="build_details">v%1$s · %2$s · %3$s</string>
+    <string name="build_dev">Dev build</string>
+    <string name="build_release">Release build</string>
+    <string name="build_commit_unknown">Commit unavailable</string>
+    <string name="build_commit_with_local_changes">%1$s + local edits</string>
+</resources>
