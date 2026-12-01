@@ -10,7 +10,8 @@ internal enum class AppLanguage(val tag: String, val selfName: String) {
     SYSTEM("", ""),
     ENGLISH("en", "English"),
     JAPANESE("ja", "日本語"),
-    PERSIAN("fa", "فارسی");
+    PERSIAN("fa", "فارسی"),
+    RUSSIAN("ru", "Русский");
 
     fun save(context: Context) {
         context.getSharedPreferences("appearance", Context.MODE_PRIVATE)

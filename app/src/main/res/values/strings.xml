@@ -6,6 +6,10 @@
     <string name="back">Back</string>
     <string name="language">Language</string>
     <string name="language_system">Use system language</string>
+    <string name="kill_switch">Kill switch</string>
+    <string name="kill_switch_description">In Android VPN settings, tap the gear next to SoftEther VPN Gate. Turn on Always-on VPN and Block connections without VPN to block internet access for other apps until you connect to a relay.</string>
+    <string name="open_vpn_settings">Open VPN settings</string>
+    <string name="vpn_settings_unavailable">Open Android Settings and search for VPN.</string>
     <string name="written_by">Written by Codex and Saeed Barari</string>
     <string name="about_vpngate_credit">The VPN Gate Academic Experiment Project at the University of Tsukuba provides the public relay directory. Volunteers around the world operate the relay servers.</string>
     <string name="about_vpngate_website">VPN Gate website</string>
@@ -48,11 +52,7 @@
     <string name="mirror_help">Enter the mirror IP and port from VPN Gate.</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
-    <string name="close">Close</string>
-    <string name="copy">Copy</string>
-    <string name="email_unavailable">No email app is available. Copy the address and report template.</string>
-    <string name="bug_subject">SoftEther VPN Gate bug report</string>
-    <string name="bug_body">App version %1$s\nAndroid %2$s\n\nWhat happened?\n\nSteps to reproduce\n\nWhat did you expect?\n</string>
+    <string name="github_issues_unavailable">Could not open GitHub Issues.</string>
     <string name="build_details">v%1$s · %2$s · %3$s</string>
     <string name="build_dev">Dev build</string>
     <string name="build_release">Release build</string>
@@ -64,6 +64,10 @@
     <string name="phase_reconnecting">Reconnecting</string>
     <string name="phase_disconnecting">Disconnecting</string>
     <string name="disconnect">Disconnect</string>
+    <string name="speed_test">Speed test</string>
+    <string name="speed_test_description">Use Cloudflare in your browser to measure download and upload speeds through the VPN. Keep the VPN connected during the test. The test can use up to 200 MB of data.</string>
+    <string name="speed_test_open">Open browser</string>
+    <string name="speed_test_unavailable">Could not open the speed test.</string>
     <string name="session_status">%1$s · %2$s</string>
     <string name="relay_transport">%1$s · %2$s</string>
     <string name="latency_value">%1$s %2$d ms</string>

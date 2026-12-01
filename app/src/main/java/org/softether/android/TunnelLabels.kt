@@ -42,7 +42,9 @@ internal fun tunnelErrorLabel(error: String): String {
     val resource = tunnelErrorResources[error]
     if (resource != null) return stringResource(resource)
     val language = LocalConfiguration.current.locales[0].language
-    if (language != "ja" && language != "fa") return error
+    if (AppLanguage.entries.none { it.tag == language && it != AppLanguage.SYSTEM && it != AppLanguage.ENGLISH }) {
+        return error
+    }
     val code = nativeErrorCode.find(error)?.groupValues?.get(1)?.toIntOrNull()
     return if (code == null) stringResource(R.string.error_vpn_failed)
         else stringResource(R.string.error_native_code, code)

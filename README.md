@@ -3,7 +3,8 @@
 A portrait Android browser for public VPN Gate relays. Choose a server, then
 choose one of its advertised SoftEther transports. The app saves the latest
 successful directory and uses official VPN Gate mirrors if the primary
-directory fails. Report a bug from the **More** menu.
+directory fails. To report a bug, open **More → Report a bug** or visit
+[GitHub Issues](https://github.com/somedeveloper00/softether_android/issues).
 
 Choosing another relay or transport ends the active session before starting
 the new one. The visible rows refresh their TCP and UDP latency every ten
@@ -11,6 +12,18 @@ seconds. A successful probe measures a transport reply and VPN Gate relays
 can still fail to forward internet traffic. Use **More → Manage mirrors** to
 refresh, add, or remove saved fallback mirrors. Add custom mirrors by public
 IP and port. The 20 bundled mirrors are protected.
+
+While connected, select **Speed test** to open Cloudflare in your browser
+and measure download and upload speeds through the VPN. Keep the VPN
+connected until the test finishes. The test can use up to 200 MB of data.
+
+To enable the kill switch, open **More → Config → Open VPN settings** and
+approve VPN access if asked. Tap the gear next to **SoftEther VPN Gate** and
+enable **Always-on VPN** and **Block connections without VPN**. Android blocks
+other apps' internet access until you select and connect to a relay. The block
+continues after disconnecting or closing the app. SoftEther VPN Gate can still
+reach the relay directory and establish connections. To turn off the kill
+switch, disable **Block connections without VPN** in the same Android settings.
 
 ## Build
 

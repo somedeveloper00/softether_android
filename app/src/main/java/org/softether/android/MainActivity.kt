@@ -7,6 +7,8 @@ import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -61,11 +63,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -84,6 +83,9 @@ class MainActivity : ComponentActivity() {
         val intent = pending
         pending = null
         if (result.resultCode == RESULT_OK && intent != null) startTunnel(intent)
+    }
+    private val killSwitchConsent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == RESULT_OK) openVpnSettings()
     }
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
@@ -112,7 +114,7 @@ class MainActivity : ComponentActivity() {
                     AppPage.RELAYS -> savedPages.SaveableStateProvider(AppPage.RELAYS.name) {
                         Browser(
                             model, ::requestTunnel, { startService(VpnEngine.stopIntent(this)) },
-                            ::reportBug, { page = it },
+                            ::openSpeedTest, ::reportBug, { page = it },
                         )
                     }
                     AppPage.CONFIG -> ConfigPage(AppLanguage.selected(this), { choice ->
@@ -120,7 +122,7 @@ class MainActivity : ComponentActivity() {
                             choice.save(this)
                             recreate()
                         }
-                    }, back)
+                    }, ::configureKillSwitch, back)
                     AppPage.ABOUT -> AboutPage(back)
                     AppPage.MIRRORS -> MirrorManager(model, back)
                 }
@@ -145,6 +147,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun configureKillSwitch() {
+        val prompt = VpnService.prepare(this)
+        if (prompt == null) openVpnSettings() else killSwitchConsent.launch(prompt)
+    }
+
+    private fun openVpnSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_VPN_SETTINGS))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.vpn_settings_unavailable, Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun startTunnel(intent: Intent) {
         startForegroundService(intent)
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -159,21 +174,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun reportBug(): Boolean {
-        val uri = Uri.parse("mailto:$REPORT_ADDRESS?subject=${Uri.encode(getString(R.string.bug_subject))}" +
-            "&body=${Uri.encode(reportBody(this))}")
-        return try {
-            startActivity(Intent(Intent.ACTION_SENDTO, uri))
-            true
+    private fun openSpeedTest() {
+        val session = VpnEngine.state.value
+        if (!session.active || session.phase != TunnelPhase.CONNECTED) return
+        try {
+            startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://speed.cloudflare.com/"))
+                    .addCategory(Intent.CATEGORY_BROWSABLE),
+            )
         } catch (_: ActivityNotFoundException) {
-            false
+            Toast.makeText(this, R.string.speed_test_unavailable, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun reportBug() {
+        val issues = Uri.parse("https://github.com/somedeveloper00/softether_android/issues")
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, issues).addCategory(Intent.CATEGORY_BROWSABLE))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.github_issues_unavailable, Toast.LENGTH_LONG).show()
         }
     }
 }
-
-private const val REPORT_ADDRESS = "barari.saeed.am@gmail.com"
-private fun reportBody(context: Context) =
-    context.getString(R.string.bug_body, BuildConfig.VERSION_NAME, Build.VERSION.RELEASE)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -181,7 +203,8 @@ private fun Browser(
     model: BrowserModel,
     connect: (Relay, Transport) -> Unit,
     disconnect: () -> Unit,
-    report: () -> Boolean,
+    openSpeedTest: () -> Unit,
+    report: () -> Unit,
     navigate: (AppPage) -> Unit,
 ) {
     val browser by model.browser.collectAsStateWithLifecycle()
@@ -207,7 +230,6 @@ private fun Browser(
     }
     var sortMenu by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
-    var reportFallback by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Relay?>(null) }
 
     Scaffold(topBar = {
@@ -242,7 +264,7 @@ private fun Browser(
                     })
                     DropdownMenuItem(text = { Text(stringResource(R.string.report_bug)) }, onClick = {
                         moreMenu = false
-                        reportFallback = !report()
+                        report()
                     })
                 }
             }
@@ -252,7 +274,7 @@ private fun Browser(
             OutlinedTextField(value = query, onValueChange = { model.query.value = it },
                 label = { Text(stringResource(R.string.search_relays)) }, singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-            SessionStrip(session, disconnect)
+            SessionStrip(session, disconnect, openSpeedTest)
             val source = browser.snapshot?.source
             val mirror = source?.source?.takeUnless { it == "https://www.vpngate.net/en/" }
             if (source != null) {
@@ -327,18 +349,6 @@ private fun Browser(
             }
         }
     }
-    if (reportFallback) {
-        val clipboard = LocalClipboardManager.current
-        val context = LocalContext.current
-        AlertDialog(onDismissRequest = { reportFallback = false },
-            title = { Text(stringResource(R.string.report_bug)) },
-            text = { Text(stringResource(R.string.email_unavailable)) },
-            confirmButton = { TextButton(onClick = {
-                clipboard.setText(AnnotatedString("$REPORT_ADDRESS\n\n${reportBody(context)}"))
-                reportFallback = false
-            }) { Text(stringResource(R.string.copy)) } },
-            dismissButton = { TextButton(onClick = { reportFallback = false }) { Text(stringResource(R.string.close)) } })
-    }
 }
 
 @Composable
@@ -362,24 +372,54 @@ private fun BuildFooter() {
 }
 
 @Composable
-private fun SessionStrip(state: TunnelState, disconnect: () -> Unit) {
+private fun SessionStrip(state: TunnelState, disconnect: () -> Unit, openSpeedTest: () -> Unit) {
     if (!state.active && state.error == null) return
     Surface(color = MaterialTheme.colorScheme.secondaryContainer,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         shape = MaterialTheme.shapes.small) {
-        Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Text(state.error?.let { tunnelErrorLabel(it) } ?: stringResource(
-                R.string.session_status, stringResource(state.phase.labelRes),
-                stringResource(R.string.relay_transport, state.server, state.transport.toString()),
-            ),
-                Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            if (state.active) {
-                TextButton(onClick = disconnect) {
-                    Text(stringResource(if (state.phase == TunnelPhase.CONNECTED) R.string.disconnect else R.string.cancel))
+        val status = state.error?.let { tunnelErrorLabel(it) } ?: stringResource(
+            R.string.session_status, stringResource(state.phase.labelRes),
+            stringResource(R.string.relay_transport, state.server, state.transport.toString()),
+        )
+        if (state.active && state.phase == TunnelPhase.CONNECTED) {
+            Column(Modifier.padding(start = 12.dp, end = 4.dp, top = 12.dp)) {
+                Text(status, style = MaterialTheme.typography.bodyMedium)
+                Row(Modifier.align(Alignment.End)) {
+                    SpeedTestAction(openSpeedTest)
+                    TextButton(onClick = disconnect) { Text(stringResource(R.string.disconnect)) }
+                }
+            }
+        } else {
+            Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(status, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                if (state.active) {
+                    TextButton(onClick = disconnect) { Text(stringResource(R.string.cancel)) }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SpeedTestAction(openSpeedTest: () -> Unit) {
+    var showDialog by rememberSaveable { mutableStateOf(false) }
+    TextButton(onClick = { showDialog = true }) { Text(stringResource(R.string.speed_test)) }
+    if (showDialog) {
+        AlertDialog(
+            onDismissRequest = { showDialog = false },
+            title = { Text(stringResource(R.string.speed_test)) },
+            text = { Text(stringResource(R.string.speed_test_description)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDialog = false
+                    openSpeedTest()
+                }) { Text(stringResource(R.string.speed_test_open)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDialog = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
     }
 }
 

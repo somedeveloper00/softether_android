@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.InetAddresses
 import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -156,7 +157,13 @@ class VpnEngine : VpnService() {
                 if (stopped) return
                 publishPhase(label, if (retries > 0) TunnelPhase.RECONNECTING else TunnelPhase.CONNECTING)
                 var connectedAt: Long? = null
+                val previousBinding = networks.boundNetworkForProcess
+                val bindCellular = previousBinding != network &&
+                    networks.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
                 try {
+                    if (bindCellular && !networks.bindProcessToNetwork(network)) {
+                        throw ConnectionInterrupted("The mobile network changed.", networkChanged = true)
+                    }
                     val handle = SeNative.nativeConnect(config, false)
                     check(handle != 0L) { "Could not start the SoftEther session." }
                     try {
@@ -164,7 +171,7 @@ class VpnEngine : VpnService() {
                         verifyRelay(ip, handle)
                         if (stopped) return
                         checkNetwork(networks, network)
-                        val replacement = createTunnel(label, handle)
+                        val replacement = createTunnel(label, handle, network)
                         val previous = tunnel
                         tunnel = replacement
                         previous?.close()
@@ -187,6 +194,14 @@ class VpnEngine : VpnService() {
                     if (retries == MAX_RETRIES) throw failure
                     retryAt = SystemClock.elapsedRealtime() + (1_000L shl retries)
                     retries++
+                } finally {
+                    // The prebuilt native core opens its own sockets. Release the
+                    // process binding after its final socket has been closed.
+                    if (bindCellular && networks.boundNetworkForProcess == network &&
+                        !networks.bindProcessToNetwork(previousBinding)
+                    ) {
+                        networks.bindProcessToNetwork(null)
+                    }
                 }
             }
         } catch (failure: Exception) {
@@ -281,7 +296,7 @@ class VpnEngine : VpnService() {
 
     private class ConnectionInterrupted(message: String, val networkChanged: Boolean = false) : Exception(message)
 
-    private fun createTunnel(label: String, handle: Long): ParcelFileDescriptor {
+    private fun createTunnel(label: String, handle: Long, network: Network): ParcelFileDescriptor {
         val info = SeNative.nativeGetIPv4Info(handle)
         check(info != null && info.size >= 5 && info[0].isNotBlank()) { "The relay did not provide an IPv4 address." }
         val hasGateway = info[2].isNotBlank() && info[2] != "0.0.0.0"
@@ -297,6 +312,7 @@ class VpnEngine : VpnService() {
         val prefix = mask.sumOf { Integer.bitCount(it.toInt() and 255) }
         return Builder()
             .setSession(label)
+            .setUnderlyingNetworks(arrayOf(network))
             .setBlocking(true)
             // Keep tunneled packets small enough for mobile paths with reduced MTU.
             .setMtu(1280)

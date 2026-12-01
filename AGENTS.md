@@ -8,6 +8,10 @@
 - Keep VPN Gate's OpenVPN fields separate from its native SoftEther transport metadata. Update the pinned SoftEther release, APK digests, JNI adapter, and licensing information together.
 - Run `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` before committing. Exercise tunnel, consent, disconnect, and offline cache changes on Android.
 
+## Versioning
+
+- For every feature or bug fix, increment the patch version, the third number in `versionName`. For example, change `0.1.0` to `0.1.1`. Also increment Android's `versionCode` in `app/build.gradle.kts` as part of the same change.
+
 ## Git
 
 - Work on the existing `master` branch. Keep a linear history.

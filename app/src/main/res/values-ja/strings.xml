@@ -6,6 +6,10 @@
     <string name="back">戻る</string>
     <string name="language">言語</string>
     <string name="language_system">システムの言語を使用</string>
+    <string name="kill_switch">キルスイッチ</string>
+    <string name="kill_switch_description">Android の VPN 設定で SoftEther VPN Gate の横にある歯車をタップします。「常時接続 VPN」と「VPN 以外の接続をブロック」をオンにすると、リレーに接続するまで他のアプリのインターネット接続がブロックされます。</string>
+    <string name="open_vpn_settings">VPN 設定を開く</string>
+    <string name="vpn_settings_unavailable">Android の設定を開き、VPN を検索してください。</string>
     <string name="written_by">Codex と Saeed Barari が開発しました</string>
     <string name="about_vpngate_credit">筑波大学の VPN Gate 学術実験プロジェクトが公開中継サーバーの一覧を提供し、世界各地のボランティアがサーバーを運営しています。</string>
     <string name="about_vpngate_website">VPN Gate のウェブサイト</string>
@@ -48,11 +52,7 @@
     <string name="mirror_help">VPN Gate に掲載されているミラーの IP とポートを入力してください。</string>
     <string name="save">保存</string>
     <string name="cancel">キャンセル</string>
-    <string name="close">閉じる</string>
-    <string name="copy">コピー</string>
-    <string name="email_unavailable">メールアプリがありません。宛先と報告用テンプレートをコピーできます。</string>
-    <string name="bug_subject">SoftEther VPN Gate の不具合報告</string>
-    <string name="bug_body">アプリのバージョン %1$s\nAndroid %2$s\n\n発生した問題\n\n再現手順\n\n期待した動作\n</string>
+    <string name="github_issues_unavailable">GitHub Issues を開けませんでした。</string>
     <string name="build_details">v%1$s · %2$s · %3$s</string>
     <string name="build_dev">開発ビルド</string>
     <string name="build_release">リリースビルド</string>
@@ -99,4 +99,8 @@
     <string name="mirror_discovered">VPN Gate から保存</string>
     <string name="mirror_built_in">同梱ミラー</string>
     <string name="remove_mirror">削除</string>
+    <string name="speed_test">速度テスト</string>
+    <string name="speed_test_description">ブラウザで Cloudflare を使い、VPN 経由のダウンロード速度とアップロード速度を測定します。テスト中は VPN に接続したままにしてください。最大 200 MB のデータ通信が発生する場合があります。</string>
+    <string name="speed_test_open">ブラウザを開く</string>
+    <string name="speed_test_unavailable">速度テストを開けませんでした。</string>
 </resources>

@@ -45,8 +45,17 @@ import kotlinx.coroutines.withContext
 internal enum class AppPage { RELAYS, CONFIG, ABOUT, MIRRORS }
 
 @Composable
-internal fun ConfigPage(selected: AppLanguage, choose: (AppLanguage) -> Unit, back: () -> Unit) {
+internal fun ConfigPage(
+    selected: AppLanguage,
+    choose: (AppLanguage) -> Unit,
+    configureKillSwitch: () -> Unit,
+    back: () -> Unit,
+) {
     AppPageLayout(R.string.config, back) {
+        Text(stringResource(R.string.kill_switch), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.kill_switch_description), style = MaterialTheme.typography.bodyMedium)
+        TextButton(onClick = configureKillSwitch) { Text(stringResource(R.string.open_vpn_settings)) }
+        HorizontalDivider()
         Text(stringResource(R.string.language), style = MaterialTheme.typography.titleMedium)
         Column(Modifier.selectableGroup()) {
             for (language in AppLanguage.entries) {
