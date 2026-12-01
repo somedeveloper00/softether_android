@@ -40,10 +40,10 @@ Native engine messages use the English string table in this variant.
 
 ## GitHub releases
 
-Pushing a version tag such as `v0.1.0` runs the Android release workflow.
-The tag version must match `versionName` in the Android build. The workflow
-tests the app, verifies the signed ARM64 APK is below 5 MB, and attaches it
-to the matching GitHub Release.
+Each commit pushed to `master` runs the Android release workflow. The workflow
+tests the app, verifies the signed ARM64 APK is below 5 MB, and attaches it to
+a GitHub Release. The release tag includes the APK version and commit SHA, so
+commits with the same Android version get separate releases.
 
 Configure the repository's GitHub Actions secrets with
 `ANDROID_RELEASE_KEYSTORE_BASE64` for the release keystore and

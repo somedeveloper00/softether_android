@@ -2,34 +2,78 @@ name: Android release
 
 on:
   push:
-    tags:
-      - 'v*'
+    branches:
+      - master
 
 permissions:
-  contents: write
-
-concurrency:
-  group: android-release-${{ github.ref }}
-  cancel-in-progress: false
+  contents: read
 
 jobs:
-  release:
+  commits:
+    if: ${{ !github.event.deleted }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    outputs:
+      shas: ${{ steps.range.outputs.shas }}
     steps:
-      - name: Check out the SHA-256 release tag
+      - name: List commits introduced by the push
+        id: range
         env:
           GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Use a version tag such as v0.1.0." >&2
-            exit 1
-          fi
           git init --object-format=sha256 .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-          git -c "http.extraHeader=AUTHORIZATION: basic $auth" fetch --depth=1 --no-tags origin "$GITHUB_REF"
+          printf '::add-mask::%s\n' "$auth"
+          git -c "http.extraHeader=AUTHORIZATION: basic $auth" fetch --no-tags origin "$GITHUB_SHA"
+          if [[ "$BEFORE" =~ ^0+$ ]]; then
+            commits="$GITHUB_SHA"
+          else
+            commits=$(git rev-list --reverse "$BEFORE..$GITHUB_SHA")
+          fi
+          shas=$(jq -cn --arg commits "$commits" '$commits | split("\n") | map(select(length > 0))')
+          echo "shas=$shas" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: commits
+    if: ${{ needs.commits.outputs.shas != '[]' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        commit: ${{ fromJSON(needs.commits.outputs.shas) }}
+    concurrency:
+      group: android-release-${{ matrix.commit }}
+      cancel-in-progress: false
+    steps:
+      - name: Check out the release commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ matrix.commit }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          printf '::add-mask::%s\n' "$auth"
+          git -c "http.extraHeader=AUTHORIZATION: basic $auth" fetch --depth=1 --no-tags origin "$COMMIT"
           git checkout --detach FETCH_HEAD
+
+      - name: Check release signing secrets
+        env:
+          ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          ANDROID_RELEASE_PASSWORD: ${{ secrets.ANDROID_RELEASE_PASSWORD }}
+        run: |
+          missing=0
+          for secret in ANDROID_RELEASE_KEYSTORE_BASE64 ANDROID_RELEASE_PASSWORD; do
+            if [[ -z "${!secret}" ]]; then
+              echo "::error::Set $secret in the repository's GitHub Actions secrets."
+              missing=1
+            fi
+          done
+          exit "$missing"
 
       - name: Select JDK 21 and validate the Android toolchain
         run: |
@@ -45,19 +89,21 @@ jobs:
           bash ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleRelease -PcompactNative=true
 
       - name: Sign and verify the release APK
+        id: apk
         env:
           ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
           ANDROID_RELEASE_PASSWORD: ${{ secrets.ANDROID_RELEASE_PASSWORD }}
+          COMMIT: ${{ matrix.commit }}
         run: |
-          : "${ANDROID_RELEASE_KEYSTORE_BASE64:?Set ANDROID_RELEASE_KEYSTORE_BASE64 in GitHub Actions secrets}"
-          : "${ANDROID_RELEASE_PASSWORD:?Set ANDROID_RELEASE_PASSWORD in GitHub Actions secrets}"
-
           unsigned=app/build/outputs/apk/release/app-release-unsigned.apk
           tools="$ANDROID_HOME/build-tools/35.0.0"
-          version="${GITHUB_REF_NAME#v}"
-          output="build/releases/SoftEther-VPN-Gate-$version-arm64-release.apk"
           badging=$("$tools/aapt" dump badging "$unsigned")
-          grep -F " versionName='$version' " <<< "$badging"
+          version=$(sed -nE "s/^package: .* versionName='([0-9]+\.[0-9]+\.[0-9]+)'.*/\1/p" <<< "$badging")
+          if [[ -z "$version" ]]; then
+            echo "::error::Expected a numeric major.minor.patch APK version."
+            exit 1
+          fi
+          output="build/releases/SoftEther-VPN-Gate-$version-${COMMIT:0:12}-arm64-release.apk"
           grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$badging"
           if grep -q '^application-debuggable' <<< "$badging"; then
             echo "The release APK is debuggable." >&2
@@ -81,13 +127,27 @@ jobs:
             echo "The signed APK exceeds the 5 MB release limit." >&2
             exit 1
           fi
+          printf 'version=%s\npath=%s\n' "$version" "$output" >> "$GITHUB_OUTPUT"
 
       - name: Publish the signed APK to GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ matrix.commit }}
+          VERSION: ${{ steps.apk.outputs.version }}
+          APK: ${{ steps.apk.outputs.path }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          gh release create "$GITHUB_REF_NAME" \
-            "build/releases/SoftEther-VPN-Gate-$version-arm64-release.apk" \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
-            --title "SoftEther VPN Gate $GITHUB_REF_NAME"
+          tag="v$VERSION-$COMMIT"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          printf '::add-mask::%s\n' "$auth"
+          git -c "http.extraHeader=AUTHORIZATION: basic $auth" push origin "$COMMIT:refs/tags/$tag"
+
+          if draft=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft); then
+            if [[ "$draft" == true ]]; then
+              gh release upload "$tag" "$APK" --repo "$GITHUB_REPOSITORY" --clobber
+              gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
+            fi
+          else
+            gh release create "$tag" "$APK" \
+              --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+              --title "SoftEther VPN Gate v$VERSION (${COMMIT:0:12})"
+          fi
