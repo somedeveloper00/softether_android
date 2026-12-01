@@ -2,6 +2,7 @@ package org.softether.android
 
 import android.app.Application
 import android.os.SystemClock
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -24,13 +25,14 @@ import org.softether.android.directory.GateRepository
 import org.softether.android.directory.Relay
 import org.softether.android.directory.RelayLatency
 import org.softether.android.directory.RelayProbe
+import java.util.Locale
 
-internal enum class Sort(val title: String, val order: Comparator<Relay>) {
-    SCORE("VPN Gate score", compareBy(nullsLast(reverseOrder<Long>())) { it.score }),
-    COUNTRY("Country", compareBy { it.country.lowercase() }),
-    PING("Reported ping", compareBy(nullsLast(naturalOrder<Int>())) { it.ping }),
-    SPEED("Throughput", compareBy(nullsLast(reverseOrder<Long>())) { it.speed }),
-    SESSIONS("Sessions", compareBy(nullsLast(naturalOrder<Int>())) { it.sessions }),
+internal enum class Sort(@StringRes val title: Int, val order: Comparator<Relay>) {
+    SCORE(R.string.sort_score, compareBy(nullsLast(reverseOrder<Long>())) { it.score }),
+    COUNTRY(R.string.sort_country, compareBy { it.country.lowercase() }),
+    PING(R.string.sort_ping, compareBy(nullsLast(naturalOrder<Int>())) { it.ping }),
+    SPEED(R.string.sort_speed, compareBy(nullsLast(reverseOrder<Long>())) { it.speed }),
+    SESSIONS(R.string.sort_sessions, compareBy(nullsLast(naturalOrder<Int>())) { it.sessions }),
 }
 
 internal data class BrowserState(
@@ -44,13 +46,17 @@ internal class BrowserModel(application: Application) : AndroidViewModel(applica
     private val settings = application.getSharedPreferences("browser", 0)
     val browser = MutableStateFlow(BrowserState())
     val query = MutableStateFlow("")
+    val displayLocale = MutableStateFlow<Locale>(AppLanguage.localized(application).resources.configuration.locales[0])
     private val liveLatency = MutableStateFlow<Map<String, RelayLatency>>(emptyMap())
     val latency = liveLatency.asStateFlow()
     val sort = MutableStateFlow(Sort.entries.firstOrNull { it.name == settings.getString("sort", "") } ?: Sort.SCORE)
-    val relays = combine(browser, query, sort) { state, text, order ->
+    val relays = combine(browser, query, sort, displayLocale) { state, text, order, locale ->
         val term = text.trim()
         state.snapshot?.relays.orEmpty().asSequence()
-            .filter { it.host.contains(term, true) || it.country.contains(term, true) || it.ip.contains(term) }
+            .filter {
+                it.host.contains(term, true) || it.country.contains(term, true) || it.ip.contains(term) ||
+                    it.displayCountry(locale).contains(term, true)
+            }
             .sortedWith(order.order.thenBy { it.host }.thenBy { it.ip })
             .toList()
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())

@@ -1,12 +1,14 @@
 package org.softether.android
 
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -48,6 +50,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -58,8 +62,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
@@ -69,7 +76,6 @@ import org.softether.android.directory.Relay
 import org.softether.android.directory.RelayLatency
 import java.text.DateFormat
 import java.util.Date
-import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     private val model: BrowserModel by viewModels()
@@ -80,6 +86,10 @@ class MainActivity : ComponentActivity() {
         if (result.resultCode == RESULT_OK && intent != null) startTunnel(intent)
     }
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguage.localized(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -94,7 +104,25 @@ class MainActivity : ComponentActivity() {
                 else -> lightColorScheme(primary = Color(0xff174b83))
             }
             MaterialTheme(colorScheme = colors) {
-                Browser(model, ::requestTunnel, { startService(VpnEngine.stopIntent(this)) }, ::reportBug)
+                var page by rememberSaveable { mutableStateOf(AppPage.RELAYS) }
+                val savedPages = rememberSaveableStateHolder()
+                val back = { page = AppPage.RELAYS }
+                BackHandler(enabled = page != AppPage.RELAYS, onBack = back)
+                when (page) {
+                    AppPage.RELAYS -> savedPages.SaveableStateProvider(AppPage.RELAYS.name) {
+                        Browser(
+                            model, ::requestTunnel, { startService(VpnEngine.stopIntent(this)) },
+                            ::reportBug, { page = it },
+                        )
+                    }
+                    AppPage.CONFIG -> ConfigPage(AppLanguage.selected(this), { choice ->
+                        if (choice != AppLanguage.selected(this)) {
+                            choice.save(this)
+                            recreate()
+                        }
+                    }, back)
+                    AppPage.ABOUT -> AboutPage(back)
+                }
             }
         }
     }
@@ -131,8 +159,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun reportBug(): Boolean {
-        val uri = Uri.parse("mailto:$REPORT_ADDRESS?subject=${Uri.encode("SoftEther VPN Gate bug report")}" +
-            "&body=${Uri.encode(reportBody())}")
+        val uri = Uri.parse("mailto:$REPORT_ADDRESS?subject=${Uri.encode(getString(R.string.bug_subject))}" +
+            "&body=${Uri.encode(reportBody(this))}")
         return try {
             startActivity(Intent(Intent.ACTION_SENDTO, uri))
             true
@@ -143,8 +171,8 @@ class MainActivity : ComponentActivity() {
 }
 
 private const val REPORT_ADDRESS = "barari.saeed.am@gmail.com"
-private fun reportBody() = "App version ${BuildConfig.VERSION_NAME}\nAndroid ${Build.VERSION.RELEASE}\n\n" +
-    "What happened?\n\nSteps to reproduce\n\nWhat did you expect?\n"
+private fun reportBody(context: Context) =
+    context.getString(R.string.bug_body, BuildConfig.VERSION_NAME, Build.VERSION.RELEASE)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -153,6 +181,7 @@ private fun Browser(
     connect: (Relay, Transport) -> Unit,
     disconnect: () -> Unit,
     report: () -> Boolean,
+    navigate: (AppPage) -> Unit,
 ) {
     val browser by model.browser.collectAsStateWithLifecycle()
     val relays by model.relays.collectAsStateWithLifecycle()
@@ -162,6 +191,8 @@ private fun Browser(
     val session by VpnEngine.state.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
     val accent = MaterialTheme.colorScheme.primary
+    val locale = LocalConfiguration.current.locales[0]
+    LaunchedEffect(locale) { model.displayLocale.value = locale }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val currentRelays by rememberUpdatedState(relays)
     LaunchedEffect(lifecycle, model, list) {
@@ -182,23 +213,34 @@ private fun Browser(
     Scaffold(topBar = {
         TopAppBar(title = { Text("VPN Gate", maxLines = 1) }, actions = {
             Box {
-                TextButton(onClick = { sortMenu = true }) { Text("Sort") }
+                TextButton(onClick = { sortMenu = true }) { Text(stringResource(R.string.sort)) }
                 DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                     Sort.entries.forEach { option ->
-                        DropdownMenuItem(text = { Text(if (option == sort) "✓  ${option.title}" else option.title) },
+                        DropdownMenuItem(text = {
+                            val label = stringResource(option.title)
+                            Text(if (option == sort) stringResource(R.string.sort_selected, label) else label)
+                        },
                             onClick = { model.sortBy(option); sortMenu = false })
                     }
                 }
             }
-            TextButton(onClick = model::refresh, enabled = !browser.refreshing) { Text("Refresh") }
+            TextButton(onClick = model::refresh, enabled = !browser.refreshing) { Text(stringResource(R.string.refresh)) }
             Box {
-                TextButton(onClick = { moreMenu = true }) { Text("More") }
+                TextButton(onClick = { moreMenu = true }) { Text(stringResource(R.string.more)) }
                 DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
-                    DropdownMenuItem(text = { Text("Add mirror") }, onClick = {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.config)) }, onClick = {
+                        moreMenu = false
+                        navigate(AppPage.CONFIG)
+                    })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.about)) }, onClick = {
+                        moreMenu = false
+                        navigate(AppPage.ABOUT)
+                    })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.add_mirror)) }, onClick = {
                         moreMenu = false
                         mirrorDialog = true
                     })
-                    DropdownMenuItem(text = { Text("Report a bug") }, onClick = {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.report_bug)) }, onClick = {
                         moreMenu = false
                         reportFallback = !report()
                     })
@@ -208,17 +250,18 @@ private fun Browser(
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             OutlinedTextField(value = query, onValueChange = { model.query.value = it },
-                label = { Text("Search country, hostname or IP") }, singleLine = true,
+                label = { Text(stringResource(R.string.search_relays)) }, singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
             SessionStrip(session, disconnect)
             val source = browser.snapshot?.source
             val mirror = source?.source?.takeUnless { it == "https://www.vpngate.net/en/" }
             if (source != null) {
-                val time = remember(source.fetchedAt) {
-                    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(source.fetchedAt))
+                val time = remember(source.fetchedAt, locale) {
+                    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale).format(Date(source.fetchedAt))
                 }
                 val host = mirror?.let { Uri.parse(it).encodedAuthority }
-                Text(if (host == null) "Updated $time" else "Mirror $host · Updated $time",
+                Text(if (host == null) stringResource(R.string.directory_updated, time)
+                    else stringResource(R.string.mirror_updated, host, time),
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp))
             }
@@ -226,14 +269,14 @@ private fun Browser(
             if (browser.failed) {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (source == null) "VPN Gate is unavailable." else "Refresh failed. Showing saved servers.",
+                    Text(stringResource(if (source == null) R.string.directory_unavailable else R.string.directory_cached),
                         Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    TextButton(onClick = model::refresh) { Text("Retry") }
+                    TextButton(onClick = model::refresh) { Text(stringResource(R.string.retry)) }
                 }
             }
             HorizontalDivider()
             if (relays.isEmpty() && source != null && query.isNotBlank()) {
-                Text("No servers match your search.", Modifier.padding(16.dp))
+                Text(stringResource(R.string.search_empty), Modifier.padding(16.dp))
             }
             LazyColumn(Modifier.weight(1f).drawWithContent {
                 drawContent()
@@ -245,7 +288,9 @@ private fun Browser(
                     val height = (size.height * visible / total).coerceIn(minOf(24.dp.toPx(), size.height), size.height)
                     val fraction = if (!list.canScrollForward) 1f
                         else (list.firstVisibleItemIndex.toFloat() / (total - visible)).coerceIn(0f, 1f)
-                    drawRoundRect(accent, Offset(size.width - width - 2.dp.toPx(), (size.height - height) * fraction),
+                    val edge = 2.dp.toPx()
+                    val x = if (layoutDirection == LayoutDirection.Rtl) edge else size.width - width - edge
+                    drawRoundRect(accent, Offset(x, (size.height - height) * fraction),
                         Size(width, height), CornerRadius(width / 2))
                 }
             }, state = list) {
@@ -265,18 +310,18 @@ private fun Browser(
                 Text(countryLabel(relay), style = MaterialTheme.typography.titleLarge)
                 Text(relay.host.ifBlank { relay.ip })
                 if (relay.host.isNotBlank()) Text(relay.ip, style = MaterialTheme.typography.bodySmall)
-                if (relay.logging.isNotBlank()) Text("Relay logging · ${relay.logging}")
+                if (relay.logging.isNotBlank()) Text(stringResource(R.string.relay_logging, relay.logging))
                 if (relay.tcp != null) {
                     TextButton(onClick = {
                         selected = null
                         connect(relay, Transport.TCP)
-                    }) { Text("Connect via TCP") }
+                    }) { Text(stringResource(R.string.connect_tcp)) }
                 }
                 if (relay.udp) {
                     TextButton(onClick = {
                         selected = null
                         connect(relay, Transport.UDP)
-                    }) { Text("Connect via UDP") }
+                    }) { Text(stringResource(R.string.connect_udp)) }
                 }
                 Spacer(Modifier.height(16.dp))
             }
@@ -286,29 +331,29 @@ private fun Browser(
         var input by remember { mutableStateOf("") }
         var invalid by remember { mutableStateOf(false) }
         AlertDialog(onDismissRequest = { mirrorDialog = false },
-            title = { Text("Add fallback mirror") },
+            title = { Text(stringResource(R.string.add_fallback_mirror)) },
             text = {
                 OutlinedTextField(value = input, onValueChange = { input = it; invalid = false },
-                    singleLine = true, label = { Text("Mirror address") },
-                    supportingText = { Text(if (invalid) "Enter a public IP mirror URL."
-                        else "Enter the mirror IP and port from VPN Gate.") },
+                    singleLine = true, label = { Text(stringResource(R.string.mirror_address)) },
+                    supportingText = { Text(stringResource(if (invalid) R.string.mirror_invalid else R.string.mirror_help)) },
                     isError = invalid)
             },
             confirmButton = { TextButton(enabled = input.isNotBlank(), onClick = {
                 if (model.addMirror(input)) mirrorDialog = false else invalid = true
-            }) { Text("Save") } },
-            dismissButton = { TextButton(onClick = { mirrorDialog = false }) { Text("Cancel") } })
+            }) { Text(stringResource(R.string.save)) } },
+            dismissButton = { TextButton(onClick = { mirrorDialog = false }) { Text(stringResource(R.string.cancel)) } })
     }
     if (reportFallback) {
         val clipboard = LocalClipboardManager.current
+        val context = LocalContext.current
         AlertDialog(onDismissRequest = { reportFallback = false },
-            title = { Text("Report a bug") },
-            text = { Text("No email app is available. Copy the address and report template.") },
+            title = { Text(stringResource(R.string.report_bug)) },
+            text = { Text(stringResource(R.string.email_unavailable)) },
             confirmButton = { TextButton(onClick = {
-                clipboard.setText(AnnotatedString("$REPORT_ADDRESS\n\n${reportBody()}"))
+                clipboard.setText(AnnotatedString("$REPORT_ADDRESS\n\n${reportBody(context)}"))
                 reportFallback = false
-            }) { Text("Copy") } },
-            dismissButton = { TextButton(onClick = { reportFallback = false }) { Text("Close") } })
+            }) { Text(stringResource(R.string.copy)) } },
+            dismissButton = { TextButton(onClick = { reportFallback = false }) { Text(stringResource(R.string.close)) } })
     }
 }
 
@@ -340,11 +385,14 @@ private fun SessionStrip(state: TunnelState, disconnect: () -> Unit) {
         shape = MaterialTheme.shapes.small) {
         Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Text(state.error ?: "${state.phase.title} · ${state.server} · ${state.transport}",
+            Text(state.error?.let { tunnelErrorLabel(it) } ?: stringResource(
+                R.string.session_status, stringResource(state.phase.labelRes),
+                stringResource(R.string.relay_transport, state.server, state.transport.toString()),
+            ),
                 Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             if (state.active) {
                 TextButton(onClick = disconnect) {
-                    Text(if (state.phase == TunnelPhase.CONNECTED) "Disconnect" else "Cancel")
+                    Text(stringResource(if (state.phase == TunnelPhase.CONNECTED) R.string.disconnect else R.string.cancel))
                 }
             }
         }
@@ -358,7 +406,7 @@ private fun RelayRow(relay: Relay, latency: RelayLatency?, onClick: () -> Unit) 
         Text(countryLabel(relay), style = MaterialTheme.typography.titleMedium)
         Text(relay.host.ifBlank { relay.ip }, style = MaterialTheme.typography.bodyMedium)
         val details = listOfNotNull(
-            relay.speed?.let { String.format(Locale.getDefault(), "%.1f Mbps", it / 1_000_000.0) },
+            relay.speed?.let { stringResource(R.string.throughput, it / 1_000_000.0) },
             latencyLabel("TCP", latency?.tcp, latency != null).takeIf { relay.tcp != null },
             latencyLabel("UDP", latency?.udp, latency != null).takeIf { relay.udp },
         )
@@ -367,19 +415,18 @@ private fun RelayRow(relay: Relay, latency: RelayLatency?, onClick: () -> Unit) 
     }
 }
 
-private fun latencyLabel(transport: String, milliseconds: Long?, sampled: Boolean) =
-    "$transport ${milliseconds?.let { "$it ms" } ?: if (sampled) "No reply" else "…"}"
-
-private val countryCodesByName by lazy {
-    Locale.getISOCountries().associateBy { Locale("", it).getDisplayCountry(Locale.ENGLISH) } +
-        mapOf("Korea Republic of" to "KR", "Russian Federation" to "RU", "Viet Nam" to "VN",
-            "Iran (ISLAMIC Republic Of)" to "IR", "Taiwan" to "TW")
+@Composable
+private fun latencyLabel(transport: String, milliseconds: Long?, sampled: Boolean) = when {
+    milliseconds != null -> stringResource(R.string.latency_value, transport, milliseconds)
+    sampled -> stringResource(R.string.latency_no_reply, transport)
+    else -> stringResource(R.string.latency_pending, transport)
 }
 
+@Composable
 private fun countryLabel(relay: Relay): String {
-    val name = relay.country.ifBlank { "Unknown country" }
-    val code = relay.countryCode ?: countryCodesByName[name]
-    if (code == null || code.length != 2 || code.any { it !in 'A'..'Z' }) return name
+    val name = relay.displayCountry(LocalConfiguration.current.locales[0])
+        .ifBlank { stringResource(R.string.unknown_country) }
+    val code = relay.flagCode() ?: return name
     val flag = buildString { code.forEach { appendCodePoint(0x1F1E6 + (it - 'A')) } }
     return "$flag $name"
 }
