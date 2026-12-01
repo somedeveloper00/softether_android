@@ -67,12 +67,16 @@ in the browser. The app saves new backup mirrors when VPN Gate's HTTPS mirror
 list is reachable. The bundled addresses come from official snapshots dated
 2026-11-28 through 2026-12-01.
 
-## Upstream
+## Credits
 
 - The [VPN Gate Academic Experiment Project](https://www.vpngate.net/en/about_overview.aspx) at the University of Tsukuba provides the public relay directory. Volunteers around the world operate the relay servers.
+- [SoftEther VPN 5.2.5191](https://github.com/SoftEtherVPN/SoftEtherVPN/releases/tag/5.2.5191) provides the native libraries, hamcore bundle, and JNI interface. See the [upstream Android source](https://github.com/SoftEtherVPN/SoftEtherVPN/tree/5.2.5191/SoftEtherVPN-Android) at commit `f0aa69b2b3a314598f65c1c1092d9a877d8b23e2`.
+- [Kotlin](https://kotlinlang.org/) and [Kotlin Coroutines](https://kotlinlang.org/docs/coroutines-overview.html) power the app and its background work.
+- [Jetpack Compose and Material 3](https://developer.android.com/compose), with [AndroidX Activity and Lifecycle](https://developer.android.com/jetpack/androidx), power the UI. [Room](https://developer.android.com/training/data-storage/room) stores the relay cache.
+- [jsoup](https://jsoup.org/) parses HTML for relay discovery.
+- [Gradle](https://gradle.org/) builds the app, and [JUnit 4](https://junit.org/junit4/) runs its unit tests.
 
-The SoftEther native libraries, hamcore bundle, and JNI interface come from
-[SoftEther VPN 5.2.5191](https://github.com/SoftEtherVPN/SoftEtherVPN/releases/tag/5.2.5191)
-at commit `f0aa69b2b3a314598f65c1c1092d9a877d8b23e2`.
-See the [upstream Android source](https://github.com/SoftEtherVPN/SoftEtherVPN/tree/5.2.5191/SoftEtherVPN-Android)
-and the upstream [license and dependency notices](LICENSE).
+## License
+
+The original app code is licensed under the [MIT License](LICENSE-APP).
+SoftEther and its third-party components are covered by the [upstream license](LICENSE) and [bundled notices](app/src/main/assets/softether-licenses/).
