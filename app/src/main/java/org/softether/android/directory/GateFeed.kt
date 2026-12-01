@@ -73,8 +73,26 @@ internal object GateFeed {
             flagPath.find(cells[0].selectFirst("img")?.attr("src").orEmpty())?.groupValues?.get(1)?.uppercase())
     }
 
-    fun mirrorUrls(body: String): List<String> = Regex("""https?://(?:\d{1,3}\.){3}\d{1,3}:\d{1,5}/en/""")
-        .findAll(Jsoup.parse(body).text()).map { it.value }.filter(::validMirror).distinct().toList()
+    fun mirrorUrls(body: String, resolveHost: (String) -> List<String> = { emptyList() }): List<String> {
+        val page = Jsoup.parse(body)
+        val links = page.select("a[href]").map { it.attr("href") }
+        return (sequenceOf(page.text()) + links.asSequence())
+            .flatMap { mirrorPattern.findAll(it).map(MatchResult::value) }
+            .distinct()
+            .flatMap { url ->
+                val uri = URI(url)
+                val host = uri.host ?: return@flatMap emptySequence()
+                val addresses = when {
+                    ipPattern.matches(host) -> listOf(host)
+                    uri.scheme == "http" -> resolveHost(host)
+                    else -> emptyList()
+                }
+                addresses.asSequence().map { "${uri.scheme}://$it:${uri.port}/en/" }
+            }
+            .filter(::validMirror).distinct().toList()
+    }
+
+    private val mirrorPattern = Regex("""https?://[a-zA-Z0-9][a-zA-Z0-9.-]*:\d{1,5}/(?:en|ja|cn)/""")
 
     fun validMirror(url: String): Boolean = runCatching {
         val uri = URI(url)

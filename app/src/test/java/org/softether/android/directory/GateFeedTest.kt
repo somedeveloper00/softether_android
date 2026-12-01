@@ -60,4 +60,25 @@ class GateFeedTest {
         assertEquals(null, GateFeed.customMirror("http://127.0.0.1:30805/en/"))
         assertEquals(null, GateFeed.customMirror("https://8.8.8.8/unrelated"))
     }
+
+    @Test fun discoveryNormalizesOfficialLocalizedLinksAndResolvesPublicHostnameAddresses() {
+        val source = """
+            <a href="http://mirrors.example.com:24869/ja/">Mirror</a>
+            http://9.9.9.9:4000/cn/
+        """.trimIndent()
+        val mirrors = GateFeed.mirrorUrls(source) { host ->
+            assertEquals("mirrors.example.com", host)
+            listOf("192.168.1.5", "8.8.8.8")
+        }
+        assertEquals(listOf("http://9.9.9.9:4000/en/", "http://8.8.8.8:24869/en/"), mirrors)
+    }
+
+    @Test fun discoveryKeepsOlderBackupsAndDoesNotRestoreRemovedMirrors() {
+        val latest = "http://8.8.8.8:24869/en/"
+        val older = "http://9.9.9.9:4000/en/"
+        val removed = "http://1.1.1.1:3000/en/"
+        assertEquals(listOf(latest, older),
+            mergeDiscoveredMirrors(listOf(removed, latest), listOf(older, latest), setOf(removed)))
+        assertEquals(listOf(older), mergeDiscoveredMirrors(emptyList(), listOf(older), emptySet()))
+    }
 }

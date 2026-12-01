@@ -122,6 +122,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }, back)
                     AppPage.ABOUT -> AboutPage(back)
+                    AppPage.MIRRORS -> MirrorManager(model, back)
                 }
             }
         }
@@ -207,7 +208,6 @@ private fun Browser(
     var sortMenu by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
     var reportFallback by remember { mutableStateOf(false) }
-    var mirrorDialog by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Relay?>(null) }
 
     Scaffold(topBar = {
@@ -236,9 +236,9 @@ private fun Browser(
                         moreMenu = false
                         navigate(AppPage.ABOUT)
                     })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.add_mirror)) }, onClick = {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.manage_mirrors)) }, onClick = {
                         moreMenu = false
-                        mirrorDialog = true
+                        navigate(AppPage.MIRRORS)
                     })
                     DropdownMenuItem(text = { Text(stringResource(R.string.report_bug)) }, onClick = {
                         moreMenu = false
@@ -326,22 +326,6 @@ private fun Browser(
                 Spacer(Modifier.height(16.dp))
             }
         }
-    }
-    if (mirrorDialog) {
-        var input by remember { mutableStateOf("") }
-        var invalid by remember { mutableStateOf(false) }
-        AlertDialog(onDismissRequest = { mirrorDialog = false },
-            title = { Text(stringResource(R.string.add_fallback_mirror)) },
-            text = {
-                OutlinedTextField(value = input, onValueChange = { input = it; invalid = false },
-                    singleLine = true, label = { Text(stringResource(R.string.mirror_address)) },
-                    supportingText = { Text(stringResource(if (invalid) R.string.mirror_invalid else R.string.mirror_help)) },
-                    isError = invalid)
-            },
-            confirmButton = { TextButton(enabled = input.isNotBlank(), onClick = {
-                if (model.addMirror(input)) mirrorDialog = false else invalid = true
-            }) { Text(stringResource(R.string.save)) } },
-            dismissButton = { TextButton(onClick = { mirrorDialog = false }) { Text(stringResource(R.string.cancel)) } })
     }
     if (reportFallback) {
         val clipboard = LocalClipboardManager.current

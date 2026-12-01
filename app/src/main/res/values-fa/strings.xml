@@ -88,4 +88,13 @@
     <string name="error_certificate_changed">گواهی سرور تغییر کرده است. سرور دیگری را انتخاب کنید.</string>
     <string name="error_certificate_save">ذخیرهٔ گواهی سرور ممکن نشد.</string>
     <string name="error_native_engine">بارگذاری موتور بومی SoftEther ممکن نشد.</string>
+    <string name="manage_mirrors">مدیریت آینه‌ها</string>
+    <string name="mirrors_intro">آینه‌های پشتیبان فهرست سرورها</string>
+    <string name="mirrors_refreshing">در حال بررسی آینه‌های تازهٔ VPN Gate…</string>
+    <string name="mirrors_updated">آینه‌های پشتیبان به‌روز شدند.</string>
+    <string name="mirrors_refresh_failed">به‌روزرسانی آینه‌ها ممکن نشد. آینه‌های ذخیره‌شده در دسترس‌اند.</string>
+    <string name="mirror_custom">افزوده‌شده توسط شما</string>
+    <string name="mirror_discovered">ذخیره‌شده از VPN Gate</string>
+    <string name="mirror_built_in">داخلی</string>
+    <string name="remove_mirror">حذف</string>
 </resources>

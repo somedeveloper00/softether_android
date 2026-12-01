@@ -88,4 +88,13 @@
     <string name="error_certificate_changed">The relay certificate changed. Select another relay.</string>
     <string name="error_certificate_save">Could not remember the relay certificate.</string>
     <string name="error_native_engine">Could not load the SoftEther native engine.</string>
+    <string name="manage_mirrors">Manage mirrors</string>
+    <string name="mirrors_intro">Backups for the server list</string>
+    <string name="mirrors_refreshing">Checking VPN Gate for new mirrors…</string>
+    <string name="mirrors_updated">Backup mirrors updated.</string>
+    <string name="mirrors_refresh_failed">Could not refresh mirrors. Saved backups are available.</string>
+    <string name="mirror_custom">Added by you</string>
+    <string name="mirror_discovered">Saved from VPN Gate</string>
+    <string name="mirror_built_in">Built in</string>
+    <string name="remove_mirror">Remove</string>
 </resources>

@@ -42,7 +42,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal enum class AppPage { RELAYS, CONFIG, ABOUT }
+internal enum class AppPage { RELAYS, CONFIG, ABOUT, MIRRORS }
 
 @Composable
 internal fun ConfigPage(selected: AppLanguage, choose: (AppLanguage) -> Unit, back: () -> Unit) {

@@ -8,8 +8,9 @@ directory fails. Report a bug from the **More** menu.
 Choosing another relay or transport ends the active session before starting
 the new one. The visible rows refresh their TCP and UDP latency every ten
 seconds. A successful probe measures a transport reply and VPN Gate relays
-can still fail to forward internet traffic. The **More** menu also accepts
-fallback mirrors by public IP and port.
+can still fail to forward internet traffic. Use **More → Manage mirrors** to
+refresh, add, or remove saved fallback mirrors. Add custom mirrors by public
+IP and port. The 20 bundled mirrors are protected.
 
 ## Build
 
@@ -43,7 +44,9 @@ The first successful connection to an IP stores the relay certificate
 fingerprint reported by the native engine. Subsequent connections require the
 same fingerprint before routing device traffic. The public directory supplies
 no certificate identity. HTTP mirrors supply relay metadata and are labeled
-in the browser. The bootstrap mirror list was retrieved on 2026-11-30.
+in the browser. The app saves new backup mirrors when VPN Gate's HTTPS mirror
+list is reachable. The bundled addresses come from official snapshots dated
+2026-11-28 through 2026-12-01.
 
 ## Upstream
 

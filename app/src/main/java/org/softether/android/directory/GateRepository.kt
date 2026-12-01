@@ -1,10 +1,6 @@
 package org.softether.android.directory
 
 import android.content.Context
-import java.util.Base64
-import javax.crypto.Cipher
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.SecretKeySpec
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -18,11 +14,18 @@ import androidx.room.migration.Migration
 import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import org.jsoup.Jsoup
 import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.URI
+import java.net.UnknownHostException
 
 @Entity
 internal data class ListSource(
@@ -57,35 +60,31 @@ internal class GateRepository(private val context: Context) {
     private val database = Room.databaseBuilder(context, RelayDatabase::class.java, "vpngate.db")
         .addMigrations(addCountryCode).build()
     private val dao = database.relays()
-    private val prefs = context.getSharedPreferences("directory", Context.MODE_PRIVATE)
-
-    fun addMirror(input: String): Boolean {
-        val mirror = GateFeed.customMirror(input) ?: return false
-        val saved = prefs.getString("customMirrors", "").orEmpty().lineSequence().filter(String::isNotBlank)
-        val mirrors = (sequenceOf(mirror) + saved).distinct().take(8).joinToString("\n")
-        prefs.edit().putString("customMirrors", mirrors).apply()
-        return true
-    }
+    private val catalog = MirrorCatalog(context)
+    val mirrors = catalog.mirrors
+    fun addMirror(input: String) = catalog.add(input)
+    fun removeMirror(mirror: BackupMirror) = catalog.remove(mirror)
 
     suspend fun cached(): DirectorySnapshot? = database.withTransaction {
         dao.source()?.let { DirectorySnapshot(dao.list(), it) }
     }
 
-    suspend fun refresh(): DirectorySnapshot = withContext(Dispatchers.IO) {
-        val primary = "https://www.vpngate.net/en/"
-        val known = prefs.getString("mirrors", "").orEmpty().lineSequence()
-        val bundled = readBundledMirrorLines(context)
-        val primaryList = readDirectory(primary)
-        val fresh = fetch("https://www.vpngate.net/en/sites.aspx", timeout = 2_500)
-            ?.let(GateFeed::mirrorUrls).orEmpty()
-        if (fresh.isNotEmpty()) prefs.edit().putString("mirrors", fresh.joinToString("\n")).apply()
+    suspend fun refreshMirrors(): Boolean = withContext(Dispatchers.IO) {
+        val fresh = sequenceOf("en", "ja", "cn")
+            .mapNotNull { locale -> fetch("https://www.vpngate.net/$locale/sites.aspx", timeout = 2_500) }
+            .map { html -> GateFeed.mirrorUrls(html, ::resolveMirrorHost) }
+            .firstOrNull { it.isNotEmpty() }.orEmpty()
+        catalog.saveDiscovered(fresh)
+        fresh.isNotEmpty()
+    }
 
-        val custom = prefs.getString("customMirrors", "").orEmpty().lineSequence()
-        val snapshot = primaryList ?: (custom + fresh + known + bundled)
-            .filter(GateFeed::validMirror)
-            .distinct()
-            .take(8)
-            .firstNotNullOfOrNull(::readDirectory)
+    suspend fun refresh(): DirectorySnapshot = withContext(Dispatchers.IO) {
+        val snapshot = coroutineScope {
+            val discovered = async { refreshMirrors() }
+            val primary = readDirectory("https://www.vpngate.net/en/")
+            discovered.await()
+            primary ?: findBackupDirectory()
+        }
             ?: error("Could not refresh VPN Gate.")
         database.withTransaction {
             dao.clear()
@@ -93,6 +92,34 @@ internal class GateRepository(private val context: Context) {
             dao.setSource(snapshot.source)
         }
         snapshot
+    }
+
+    private suspend fun findBackupDirectory(): DirectorySnapshot? {
+        for (batch in catalog.fallbackUrls().chunked(6)) {
+            val result = coroutineScope {
+                val remaining = batch.map { url -> async { readDirectory(url) } }.toMutableList()
+                try {
+                    while (remaining.isNotEmpty()) {
+                        val (request, snapshot) = select<Pair<Deferred<DirectorySnapshot?>, DirectorySnapshot?>> {
+                            for (attempt in remaining) attempt.onAwait { attempt to it }
+                        }
+                        if (snapshot != null) return@coroutineScope snapshot
+                        remaining.remove(request)
+                    }
+                    null
+                } finally {
+                    remaining.forEach { it.cancel() }
+                }
+            }
+            if (result != null) return result
+        }
+        return null
+    }
+
+    private fun resolveMirrorHost(host: String): List<String> = try {
+        InetAddress.getAllByName(host).filterIsInstance<Inet4Address>().mapNotNull { it.hostAddress }
+    } catch (_: UnknownHostException) {
+        emptyList()
     }
 
     private fun readDirectory(site: String): DirectorySnapshot? {
@@ -133,13 +160,4 @@ internal class GateRepository(private val context: Context) {
             null
         }
     }
-}
-
-private fun readBundledMirrorLines(context: Context): List<String> {
-    val payload = context.assets.open("directory.dat").use { it.readBytes() }
-    val nonceSize = 12
-    val key = Base64.getDecoder().decode("vx/NXudrWZAFwTS677x6o7gvdVRO4dUZkaC2n9TW128=")
-    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-    cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, payload, 0, nonceSize))
-    return cipher.doFinal(payload, nonceSize, payload.size - nonceSize).decodeToString().lines()
 }

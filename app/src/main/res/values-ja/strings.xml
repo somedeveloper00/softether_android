@@ -88,4 +88,13 @@
     <string name="error_certificate_changed">中継サーバーの証明書が変更されました。別のサーバーを選択してください。</string>
     <string name="error_certificate_save">中継サーバーの証明書を保存できませんでした。</string>
     <string name="error_native_engine">SoftEther のネイティブエンジンを読み込めませんでした。</string>
+    <string name="manage_mirrors">ミラーの管理</string>
+    <string name="mirrors_intro">サーバー一覧の予備ミラー</string>
+    <string name="mirrors_refreshing">VPN Gate の新しいミラーを確認中…</string>
+    <string name="mirrors_updated">予備ミラーを更新しました。</string>
+    <string name="mirrors_refresh_failed">ミラーを更新できませんでした。保存済みの予備ミラーを使用できます。</string>
+    <string name="mirror_custom">手動で追加</string>
+    <string name="mirror_discovered">VPN Gate から保存</string>
+    <string name="mirror_built_in">同梱ミラー</string>
+    <string name="remove_mirror">削除</string>
 </resources>
