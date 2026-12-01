@@ -22,6 +22,9 @@ val buildCommit = gitOutput("rev-parse", "--short=12", "HEAD")
     ?.takeIf { it.matches(Regex("[0-9a-f]{12,64}")) }
 val hasLocalChanges = buildCommit != null &&
     gitOutput("status", "--porcelain", "--untracked-files=normal")?.isNotEmpty() == true
+val compactNative = providers.gradleProperty("compactNative").orNull == "true"
+val nativeAssets = rootProject.layout.buildDirectory.dir("softether")
+val compactAssets = rootProject.layout.buildDirectory.dir("softether-compact")
 
 android {
     namespace = "org.softether.android"
@@ -34,6 +37,7 @@ android {
         versionName = "0.1.0"
         buildConfigField("String", "GIT_COMMIT", "\"" + buildCommit.orEmpty() + "\"")
         buildConfigField("boolean", "GIT_DIRTY", hasLocalChanges.toString())
+        buildConfigField("boolean", "COMPACT_NATIVE", "false")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -48,12 +52,17 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (compactNative) {
+                ndk.abiFilters.add("arm64-v8a")
+                buildConfigField("boolean", "COMPACT_NATIVE", "true")
+            }
         }
     }
-    sourceSets["main"].apply {
-        jniLibs.srcDir(rootProject.layout.buildDirectory.dir("softether/jniLibs"))
-        assets.srcDir(rootProject.layout.buildDirectory.dir("softether/assets"))
+    sourceSets[if (compactNative) "debug" else "main"].apply {
+        jniLibs.srcDir(nativeAssets.map { it.dir("jniLibs") })
+        assets.srcDir(nativeAssets.map { it.dir("assets") })
     }
+    if (compactNative) sourceSets["release"].assets.srcDir(compactAssets)
 }
 
 androidComponents {
@@ -78,6 +87,7 @@ dependencies {
     implementation("androidx.room:room-ktx:2.6.1")
     kapt("androidx.room:room-compiler:2.6.1")
     implementation("org.jsoup:jsoup:1.18.3")
+    implementation("org.tukaani:xz:1.10")
     testImplementation("junit:junit:4.13.2")
 }
 
@@ -89,13 +99,12 @@ val softEtherApks = mapOf(
     "armeabi-v7a" to "c7649df11433d3c49f5021f169478b65d79fab4e1acc7e5da2e14f6979119133",
     "x86_64" to "a89017e5b594ae1aff9bf8ac73c80958492545d8ba336a893bee166c28b27238",
 )
-val softEtherOutput = rootProject.layout.buildDirectory.dir("softether")
 val prepareSoftEther by tasks.registering {
     inputs.property("version", softEtherVersion)
     inputs.property("apkDigests", softEtherApks)
-    outputs.dir(softEtherOutput)
+    outputs.dir(nativeAssets)
     doLast {
-        val output = softEtherOutput.get().asFile
+        val output = nativeAssets.get().asFile
         val downloads = rootProject.file(".downloads").apply { mkdirs() }
         val libraries = listOf("libsoftether.so", "libcedar.so", "libmayaqua.so")
         for ((abi, sha256) in softEtherApks) {
@@ -140,3 +149,17 @@ val prepareSoftEther by tasks.registering {
     }
 }
 tasks.named("preBuild") { dependsOn(prepareSoftEther) }
+
+if (compactNative) {
+    val packer = rootProject.file("tools/pack_softether.py")
+    val prepareCompactSoftEther by tasks.registering(Exec::class) {
+        dependsOn(prepareSoftEther)
+        inputs.file(packer)
+        inputs.dir(nativeAssets)
+        outputs.dir(compactAssets)
+        val python = providers.gradleProperty("compactPython")
+            .orElse(if (System.getProperty("os.name").startsWith("Windows")) "python" else "python3")
+        commandLine(python.get(), packer, nativeAssets.get().asFile, compactAssets.get().asFile)
+    }
+    tasks.named("preBuild") { dependsOn(prepareCompactSoftEther) }
+}

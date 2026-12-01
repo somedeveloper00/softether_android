@@ -1,0 +1,93 @@
+name: Android release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out the SHA-256 release tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Use a version tag such as v0.1.0." >&2
+            exit 1
+          fi
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c "http.extraHeader=AUTHORIZATION: basic $auth" fetch --depth=1 --no-tags origin "$GITHUB_REF"
+          git checkout --detach FETCH_HEAD
+
+      - name: Select JDK 21 and validate the Android toolchain
+        run: |
+          test -x "$JAVA_HOME_21_X64/bin/java"
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          xz --arm64 --lzma2 --stdout </dev/null >/dev/null
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+
+      - name: Test and build the compact ARM64 APK
+        run: |
+          bash ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleRelease -PcompactNative=true
+
+      - name: Sign and verify the release APK
+        env:
+          ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          ANDROID_RELEASE_PASSWORD: ${{ secrets.ANDROID_RELEASE_PASSWORD }}
+        run: |
+          : "${ANDROID_RELEASE_KEYSTORE_BASE64:?Set ANDROID_RELEASE_KEYSTORE_BASE64 in GitHub Actions secrets}"
+          : "${ANDROID_RELEASE_PASSWORD:?Set ANDROID_RELEASE_PASSWORD in GitHub Actions secrets}"
+
+          unsigned=app/build/outputs/apk/release/app-release-unsigned.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          version="${GITHUB_REF_NAME#v}"
+          output="build/releases/SoftEther-VPN-Gate-$version-arm64-release.apk"
+          badging=$("$tools/aapt" dump badging "$unsigned")
+          grep -F " versionName='$version' " <<< "$badging"
+          grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$badging"
+          if grep -q '^application-debuggable' <<< "$badging"; then
+            echo "The release APK is debuggable." >&2
+            exit 1
+          fi
+
+          umask 077
+          signing_dir=$(mktemp -d)
+          keystore="$signing_dir/release.keystore"
+          trap 'rm -f -- "$keystore"; rmdir -- "$signing_dir"' EXIT
+          printf '%s' "$ANDROID_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+
+          mkdir -p build/releases
+          "$tools/apksigner" sign --v4-signing-enabled false \
+            --ks "$keystore" --ks-key-alias softether-gate \
+            --ks-pass env:ANDROID_RELEASE_PASSWORD --key-pass env:ANDROID_RELEASE_PASSWORD \
+            --out "$output" "$unsigned"
+          "$tools/apksigner" verify --verbose "$output"
+          "$tools/zipalign" -c -P 16 4 "$output"
+          if (( $(wc -c < "$output") >= 5000000 )); then
+            echo "The signed APK exceeds the 5 MB release limit." >&2
+            exit 1
+          fi
+
+      - name: Publish the signed APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" \
+            "build/releases/SoftEther-VPN-Gate-$version-arm64-release.apk" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            --title "SoftEther VPN Gate $GITHUB_REF_NAME"

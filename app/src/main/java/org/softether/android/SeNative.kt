@@ -36,23 +36,10 @@ object SeNative {
 
     private var initialized = false
 
-    init {
-        System.loadLibrary("softether")
-    }
-
     // SoftEther core version ("5.02.<build>"); nativeGetCoreVersion needs the
     // Mayaqua runtime up, so it is fetched in initOnce ("" until then)
     @Volatile
     var coreVersion: String = ""
-
-    fun initOnce() = synchronized(this) {
-        if (!initialized) {
-            nativeInit()
-            seedCaAnchors()
-            coreVersion = runCatching { nativeGetCoreVersion() }.getOrDefault("")
-            initialized = true
-        }
-    }
 
     // Root of trust for server-certificate verification: the Android system
     // store including user-imported CA certificates, handed to Cedar as DER
@@ -70,17 +57,31 @@ object SeNative {
         }
     }
 
-    // Extract hamcore and initialize Mayaqua/Cedar from the UI process;
-    // the VpnEngine worker calls the same thing lazily before connecting.
+    // Initialize the native core lazily on the VPN worker before connecting.
+    @Synchronized
     fun prepareAndInit(context: Context) {
-        val hamcore = File(context.filesDir, "hamcore.se2")
-        if (!hamcore.exists() || hamcore.length() == 0L) {
-            context.assets.open("hamcore.se2").use { input ->
-                hamcore.outputStream().use { out -> input.copyTo(out) }
+        if (initialized) return
+        val hamcore = try {
+            if (BuildConfig.COMPACT_NATIVE) {
+                CompactNativeLibraries.load(context)
+            } else {
+                System.loadLibrary("softether")
+                File(context.filesDir, "hamcore.se2").also { archive ->
+                    if (archive.length() == 0L) {
+                        context.assets.open("hamcore.se2").use { input ->
+                            archive.outputStream().use { output -> input.copyTo(output) }
+                        }
+                    }
+                }
             }
+        } catch (failure: UnsatisfiedLinkError) {
+            throw IllegalStateException("Could not load the SoftEther native engine.", failure)
         }
         nativeSetPaths(hamcore.absolutePath, context.cacheDir.absolutePath)
-        initOnce()
+        nativeInit()
+        seedCaAnchors()
+        coreVersion = runCatching { nativeGetCoreVersion() }.getOrDefault("")
+        initialized = true
     }
 
     fun disconnectOnce(handle: Long) {

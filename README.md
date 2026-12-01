@@ -31,6 +31,25 @@ extracts the matching native libraries and hamcore asset. For an offline build,
 place the three upstream Android APKs in `.downloads/` and use the Gradle
 dependency cache. No Windows installation files are required.
 
+Build the smallest offline ARM64 release with
+`./gradlew :app:assembleRelease -PcompactNative=true`. This option uses
+Python 3 to pack the native libraries and client assets.
+The first connection extracts the libraries into Android's private code cache.
+Native engine messages use the English string table in this variant.
+[XZ for Java](https://tukaani.org/xz/java.html) decompresses the bundled files.
+
+## GitHub releases
+
+Pushing a version tag such as `v0.1.0` runs the Android release workflow.
+The tag version must match `versionName` in the Android build. The workflow
+tests the app, verifies the signed ARM64 APK is below 5 MB, and attaches it
+to the matching GitHub Release.
+
+Configure the repository's GitHub Actions secrets with
+`ANDROID_RELEASE_KEYSTORE_BASE64` for the release keystore and
+`ANDROID_RELEASE_PASSWORD` for its password. The signing alias is
+`softether-gate`. Reuse the same release key for app updates.
+
 ## Transport and directory behavior
 
 TCP forces SoftEther's TCP transport. UDP uses native reliable UDP directly
