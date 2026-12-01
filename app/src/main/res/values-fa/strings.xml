@@ -7,6 +7,8 @@
     <string name="language">زبان</string>
     <string name="language_system">استفاده از زبان سیستم</string>
     <string name="written_by">نوشتهٔ Codex و سعید براری</string>
+    <string name="about_vpngate_credit">پروژهٔ آزمایشی دانشگاهی VPN Gate در دانشگاه تسوکوبا فهرست سرورهای عمومی را فراهم می‌کند و داوطلبان سراسر جهان این سرورها را اداره می‌کنند.</string>
+    <string name="about_vpngate_website">وب‌سایت VPN Gate</string>
     <string name="frameworks_and_licenses">چارچوب‌ها و مجوزها</string>
     <string name="about_kotlin">منطق برنامه با Kotlin پیاده‌سازی شده و کوروتین‌ها پردازش‌های پس‌زمینه را انجام می‌دهند.</string>
     <string name="about_compose">رابط کاربری اندروید با Compose و Material 3 ساخته شده است.</string>
@@ -18,7 +20,7 @@
     <string name="third_party_notices">اطلاعیه‌های کتابخانه‌های وابستهٔ SoftEther</string>
     <string name="loading_notice">در حال بارگیری اطلاعیه…</string>
     <string name="notice_unavailable">باز کردن اطلاعیهٔ همراه برنامه ممکن نشد.</string>
-    <string name="license_link_unavailable">باز کردن پیوند مجوز ممکن نشد.</string>
+    <string name="about_link_unavailable">باز کردن پیوند ممکن نشد.</string>
     <string name="sort">مرتب‌سازی</string>
     <string name="sort_selected">✓  %1$s</string>
     <string name="sort_score">امتیاز VPN Gate</string>

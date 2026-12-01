@@ -7,6 +7,8 @@
     <string name="language">Language</string>
     <string name="language_system">Use system language</string>
     <string name="written_by">Written by Codex and Saeed Barari</string>
+    <string name="about_vpngate_credit">The VPN Gate Academic Experiment Project at the University of Tsukuba provides the public relay directory. Volunteers around the world operate the relay servers.</string>
+    <string name="about_vpngate_website">VPN Gate website</string>
     <string name="frameworks_and_licenses">Frameworks and licenses</string>
     <string name="about_kotlin">Kotlin powers the app logic, and coroutines handle background work.</string>
     <string name="about_compose">Compose and Material 3 provide the Android interface.</string>
@@ -18,7 +20,7 @@
     <string name="third_party_notices">SoftEther third-party notices</string>
     <string name="loading_notice">Loading notice…</string>
     <string name="notice_unavailable">Could not open the bundled notice.</string>
-    <string name="license_link_unavailable">Could not open the license link.</string>
+    <string name="about_link_unavailable">Could not open the link.</string>
     <string name="sort">Sort</string>
     <string name="sort_selected">✓  %1$s</string>
     <string name="sort_score">VPN Gate score</string>

@@ -69,6 +69,8 @@ list is reachable. The bundled addresses come from official snapshots dated
 
 ## Upstream
 
+- The [VPN Gate Academic Experiment Project](https://www.vpngate.net/en/about_overview.aspx) at the University of Tsukuba provides the public relay directory. Volunteers around the world operate the relay servers.
+
 The SoftEther native libraries, hamcore bundle, and JNI interface come from
 [SoftEther VPN 5.2.5191](https://github.com/SoftEtherVPN/SoftEtherVPN/releases/tag/5.2.5191)
 at commit `f0aa69b2b3a314598f65c1c1092d9a877d8b23e2`.

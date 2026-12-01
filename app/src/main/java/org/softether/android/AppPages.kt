@@ -69,6 +69,7 @@ private data class LibraryNotice(val name: String, @StringRes val role: Int, val
 
 private const val APACHE = "Apache License 2.0"
 private const val ANDROIDX_LICENSE = "https://android.googlesource.com/platform/frameworks/support/+/androidx-main/LICENSE.txt"
+private const val VPN_GATE_OVERVIEW = "https://www.vpngate.net/en/about_overview.aspx"
 private val libraryNotices = listOf(
     LibraryNotice("Kotlin and Coroutines", R.string.about_kotlin, APACHE, "https://kotlinlang.org/docs/faq.html#is-kotlin-free"),
     LibraryNotice("Jetpack Compose / Material 3", R.string.about_compose, APACHE, ANDROIDX_LICENSE),
@@ -108,22 +109,25 @@ internal fun AboutPage(back: () -> Unit) {
     val uriHandler = LocalUriHandler.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val linkUnavailable = stringResource(R.string.license_link_unavailable)
+    val linkUnavailable = stringResource(R.string.about_link_unavailable)
+    fun openLink(url: String) {
+        try {
+            uriHandler.openUri(url)
+        } catch (_: IllegalArgumentException) {
+            scope.launch { snackbar.showSnackbar(linkUnavailable) }
+        }
+    }
     AppPageLayout(R.string.about, back, snackbar) {
         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
         Text(stringResource(R.string.written_by), style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(R.string.about_vpngate_credit), style = MaterialTheme.typography.bodyMedium)
+        TextButton(onClick = { openLink(VPN_GATE_OVERVIEW) }) { Text(stringResource(R.string.about_vpngate_website)) }
         Text(stringResource(R.string.frameworks_and_licenses), style = MaterialTheme.typography.titleMedium)
         for (library in libraryNotices) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(library.name, style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(library.role), style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = {
-                    try {
-                        uriHandler.openUri(library.url)
-                    } catch (_: IllegalArgumentException) {
-                        scope.launch { snackbar.showSnackbar(linkUnavailable) }
-                    }
-                }) { Text(library.license) }
+                TextButton(onClick = { openLink(library.url) }) { Text(library.license) }
             }
             HorizontalDivider()
         }
