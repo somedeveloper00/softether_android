@@ -43,9 +43,23 @@ android {
         compose = true
         buildConfig = true
     }
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
     sourceSets["main"].apply {
         jniLibs.srcDir(rootProject.layout.buildDirectory.dir("softether/jniLibs"))
         assets.srcDir(rootProject.layout.buildDirectory.dir("softether/assets"))
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("release")) {
+        it.packaging.dex.useLegacyPackaging.set(true)
+        it.packaging.jniLibs.useLegacyPackaging.set(true)
     }
 }
 

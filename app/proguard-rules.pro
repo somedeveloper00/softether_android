@@ -1,0 +1,9 @@
+# The prebuilt SoftEther library exports JNI symbols for this exact class and method names.
+-keep class org.softether.android.SeNative {
+    native <methods>;
+}
+
+# The default AndroidViewModel factory invokes this constructor reflectively.
+-keepclassmembers class org.softether.android.BrowserModel {
+    public <init>(android.app.Application);
+}
