@@ -2,64 +2,51 @@ name: Android release
 
 on:
   push:
-    branches:
-      - master
+    tags:
+      - 'v*.*.*-*'
 
 permissions:
   contents: read
 
 jobs:
-  commits:
-    if: ${{ !github.event.deleted }}
-    runs-on: ubuntu-24.04
-    outputs:
-      shas: ${{ steps.range.outputs.shas }}
-    steps:
-      - name: List commits introduced by the push
-        id: range
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BEFORE: ${{ github.event.before }}
-        run: |
-          git init --object-format=sha256 .
-          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-          printf '::add-mask::%s\n' "$auth"
-          git -c "http.extraHeader=AUTHORIZATION: basic $auth" fetch --no-tags origin "$GITHUB_SHA"
-          if [[ "$BEFORE" =~ ^0+$ ]]; then
-            commits="$GITHUB_SHA"
-          else
-            commits=$(git rev-list --reverse "$BEFORE..$GITHUB_SHA")
-          fi
-          shas=$(jq -cn --arg commits "$commits" '$commits | split("\n") | map(select(length > 0))')
-          echo "shas=$shas" >> "$GITHUB_OUTPUT"
-
   release:
-    needs: commits
-    if: ${{ needs.commits.outputs.shas != '[]' }}
+    if: ${{ github.event.created && !github.event.deleted }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: write
-    strategy:
-      fail-fast: false
-      matrix:
-        commit: ${{ fromJSON(needs.commits.outputs.shas) }}
     concurrency:
-      group: android-release-${{ matrix.commit }}
+      group: android-release-${{ github.ref }}
       cancel-in-progress: false
     steps:
-      - name: Check out the release commit
+      - name: Check out and validate the release tag
+        id: source
         env:
           GH_TOKEN: ${{ github.token }}
-          COMMIT: ${{ matrix.commit }}
+          TAG: ${{ github.ref_name }}
         run: |
           git init --object-format=sha256 .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
           printf '::add-mask::%s\n' "$auth"
-          git -c "http.extraHeader=AUTHORIZATION: basic $auth" fetch --depth=1 --no-tags origin "$COMMIT"
-          git checkout --detach FETCH_HEAD
+          git -c "http.extraHeader=AUTHORIZATION: basic $auth" fetch --tags origin \
+            refs/heads/master:refs/remotes/origin/master
+          tag_object=$(git rev-parse "refs/tags/$TAG")
+          commit=$(git rev-parse "refs/tags/$TAG^{commit}")
+          if [[ "$GITHUB_SHA" != "$commit" && "$GITHUB_SHA" != "$tag_object" ]]; then
+            echo "::error::The release tag has moved since this push."
+            exit 1
+          fi
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-"$commit"$ ]]; then
+            echo "::error::Use a tag in the form v<version>-<full commit SHA>."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$commit" origin/master; then
+            echo "::error::The release tag must point to a commit on master."
+            exit 1
+          fi
+          git checkout --detach "$commit"
+          printf 'commit=%s\n' "$commit" >> "$GITHUB_OUTPUT"
 
       - name: Check release signing secrets
         env:
@@ -103,7 +90,8 @@ jobs:
         env:
           ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
           ANDROID_RELEASE_PASSWORD: ${{ secrets.ANDROID_RELEASE_PASSWORD }}
-          COMMIT: ${{ matrix.commit }}
+          COMMIT: ${{ steps.source.outputs.commit }}
+          TAG: ${{ github.ref_name }}
         run: |
           unsigned=app/build/outputs/apk/release/app-release-unsigned.apk
           tools="$ANDROID_HOME/build-tools/35.0.0"
@@ -111,6 +99,10 @@ jobs:
           version=$(sed -nE "s/^package: .* versionName='([0-9]+\.[0-9]+\.[0-9]+)'.*/\1/p" <<< "$badging")
           if [[ -z "$version" ]]; then
             echo "::error::Expected a numeric major.minor.patch APK version."
+            exit 1
+          fi
+          if [[ "$TAG" != "v$version-$COMMIT" ]]; then
+            echo "::error::The release tag version must match the APK versionName ($version)."
             exit 1
           fi
           output="build/releases/SoftEther-VPN-Gate-$version-${COMMIT:0:12}-arm64-release.apk"
@@ -142,22 +134,51 @@ jobs:
       - name: Publish the signed APK to GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
-          COMMIT: ${{ matrix.commit }}
+          TAG: ${{ github.ref_name }}
+          COMMIT: ${{ steps.source.outputs.commit }}
           VERSION: ${{ steps.apk.outputs.version }}
           APK: ${{ steps.apk.outputs.path }}
         run: |
-          tag="v$VERSION-$COMMIT"
-          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-          printf '::add-mask::%s\n' "$auth"
-          git -c "http.extraHeader=AUTHORIZATION: basic $auth" push origin "$COMMIT:refs/tags/$tag"
+          draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft) || draft=missing
+          if [[ "$draft" == false ]]; then
+            exit 0
+          fi
 
-          if draft=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft); then
-            if [[ "$draft" == true ]]; then
-              gh release upload "$tag" "$APK" --repo "$GITHUB_REPOSITORY" --clobber
-              gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
+          published_tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select((.draft or .prerelease) | not) | .tag_name')
+          previous=
+          nearest=
+          while IFS= read -r candidate; do
+            [[ "$candidate" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9a-f]{12,64})?$ ]] || continue
+            base=$(git rev-parse --verify --quiet "refs/tags/$candidate^{commit}") || continue
+            [[ "$base" != "$COMMIT" ]] || continue
+            git merge-base --is-ancestor "$base" "$COMMIT" || continue
+            distance=$(git rev-list --count "$base..$COMMIT")
+            if [[ -z "$nearest" ]] || (( distance < nearest )); then
+              previous="$candidate"
+              nearest="$distance"
             fi
+          done <<< "$published_tags"
+
+          notes="$RUNNER_TEMP/android-release-notes.md"
+          range="$COMMIT"
+          if [[ -n "$previous" ]]; then
+            range="refs/tags/$previous..$COMMIT"
+          fi
+          {
+            printf '## Changelog\n\n'
+            git log --format='- %s (%h)' "$range" --
+            if [[ -n "$previous" ]]; then
+              printf '\n[Compare with %s](%s/%s/compare/%s...%s)\n' \
+                "$previous" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$previous" "$TAG"
+            fi
+          } > "$notes"
+
+          if [[ "$draft" == true ]]; then
+            gh release upload "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$notes" --draft=false
           else
-            gh release create "$tag" "$APK" \
-              --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            gh release create "$TAG" "$APK" \
+              --repo "$GITHUB_REPOSITORY" --verify-tag --notes-file "$notes" \
               --title "SoftEther VPN Gate v$VERSION (${COMMIT:0:12})"
           fi

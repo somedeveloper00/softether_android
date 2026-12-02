@@ -53,10 +53,21 @@ Native engine messages use the English string table in this variant.
 
 ## GitHub releases
 
-Each commit pushed to `master` runs the Android release workflow. The workflow
-tests the app, verifies the signed ARM64 APK is below 5 MB, and attaches it to
-a GitHub Release. The release tag includes the APK version and commit SHA, so
-commits with the same Android version get separate releases.
+Push a new `v<versionName>-<full commit SHA>` tag pointing to a commit on
+`master` to start the Android release workflow. From a checkout of the commit
+you want to release, set `version` to its `versionName` in `app/build.gradle.kts`.
+
+```sh
+version=0.1.13
+tag="v$version-$(git rev-parse HEAD)"
+git tag "$tag"
+git push origin "refs/tags/$tag"
+```
+
+The workflow checks that the tag matches the APK version, tests the app, and
+publishes the signed ARM64 APK after verifying it is below 5 MB. The GitHub
+Release includes a changelog from the previous published release on the tagged
+commit's history.
 
 On ARM64 devices, the release app checks GitHub Releases when opened, at most
 once per day. Use **More → About → Check for updates** to check sooner.
