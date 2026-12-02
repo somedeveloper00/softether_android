@@ -276,7 +276,7 @@ private fun Browser(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
             SessionStrip(session, disconnect, openSpeedTest)
             val source = browser.snapshot?.source
-            val mirror = source?.source?.takeUnless { it == "https://www.vpngate.net/en/" }
+            val mirror = source?.source?.takeUnless { it == "https://www.vpngate.net/en/" || model.isBuiltInMirror(it) }
             if (source != null) {
                 val time = remember(source.fetchedAt, locale) {
                     DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale).format(Date(source.fetchedAt))

@@ -66,28 +66,29 @@ internal fun MirrorManager(model: BrowserModel, back: () -> Unit) {
             if (refresh == MirrorRefresh.REFRESHING) LinearProgressIndicator(Modifier.fillMaxWidth())
             HorizontalDivider()
             LazyColumn(Modifier.weight(1f)) {
-                items(mirrors, key = { it.url }) { mirror ->
+                items(mirrors.filter { it.origin != MirrorOrigin.BUILT_IN }, key = { it.url }) { mirror ->
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(mirror.url, style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr))
-                            val origin = when (mirror.origin) {
-                                MirrorOrigin.CUSTOM -> R.string.mirror_custom
-                                MirrorOrigin.DISCOVERED -> R.string.mirror_discovered
-                                MirrorOrigin.BUILT_IN -> R.string.mirror_built_in
-                            }
+                            val origin = if (mirror.origin == MirrorOrigin.CUSTOM) R.string.mirror_custom
+                                else R.string.mirror_discovered
                             Text(stringResource(origin), style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        if (mirror.origin != MirrorOrigin.BUILT_IN) {
-                            TextButton(onClick = { model.removeMirror(mirror) }) {
-                                Text(stringResource(R.string.remove_mirror))
-                            }
+                        TextButton(onClick = { model.removeMirror(mirror) }) {
+                            Text(stringResource(R.string.remove_mirror))
                         }
                     }
                     HorizontalDivider()
+                }
+                if (mirrors.any { it.origin == MirrorOrigin.BUILT_IN }) {
+                    item {
+                        Text(stringResource(R.string.mirror_built_in), Modifier.padding(16.dp),
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
         }

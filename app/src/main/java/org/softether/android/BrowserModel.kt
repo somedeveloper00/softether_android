@@ -87,6 +87,7 @@ internal class BrowserModel(application: Application) : AndroidViewModel(applica
 
     fun addMirror(input: String) = repository.addMirror(input)
     fun removeMirror(mirror: BackupMirror) = repository.removeMirror(mirror)
+    fun isBuiltInMirror(url: String) = repository.isBuiltInMirror(url)
 
     fun refreshMirrors() {
         if (mirrorRefreshState.value == MirrorRefresh.REFRESHING) return

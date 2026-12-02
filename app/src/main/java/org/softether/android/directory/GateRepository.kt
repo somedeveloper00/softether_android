@@ -62,6 +62,7 @@ internal class GateRepository(private val context: Context) {
     private val dao = database.relays()
     private val catalog = MirrorCatalog(context)
     val mirrors = catalog.mirrors
+    fun isBuiltInMirror(url: String) = catalog.isBuiltIn(url)
     fun addMirror(input: String) = catalog.add(input)
     fun removeMirror(mirror: BackupMirror) = catalog.remove(mirror)
 

@@ -18,6 +18,8 @@ internal class MirrorCatalog(context: Context) {
     private val state = MutableStateFlow(readMirrors())
     val mirrors = state.asStateFlow()
 
+    fun isBuiltIn(url: String): Boolean = url in builtIn
+
     @Synchronized
     fun add(input: String): Boolean {
         val mirror = GateFeed.customMirror(input) ?: return false
