@@ -67,7 +67,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -132,36 +131,23 @@ class MainActivity : ComponentActivity() {
                             recreate()
                         }
                     }, ::configureKillSwitch, back)
-                    AppPage.ABOUT -> AboutPage(updates.supported, update, updates::checkManually, updates::download, ::installUpdate, back)
+                    AppPage.ABOUT -> AboutPage(updates.supported, update, updates::checkManually, ::openUpdateLink, back)
                     AppPage.MIRRORS -> MirrorManager(model, back)
                 }
                 if (update.showPrompt) {
-                    UpdatePrompt(update, updates::download, ::installUpdate, updates::dismissPrompt)
+                    UpdatePrompt(update, ::openUpdateLink, updates::dismissPrompt)
                 }
             }
         }
     }
 
-    @Suppress("DEPRECATION") // Launch the system installer for explicit user confirmation.
-    private fun installUpdate() {
-        val file = updates.apk
-        if (!file.isFile) {
-            updates.download()
-            return
-        }
+    private fun openUpdateLink() {
+        val url = updates.state.value.release?.url ?: return
         try {
-            if (!packageManager.canRequestPackageInstalls()) {
-                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", packageName, null)))
-                Toast.makeText(this, R.string.update_allow_installs, Toast.LENGTH_LONG).show()
-                return
-            }
-            val apkUri = FileProvider.getUriForFile(this, "$packageName.updates", file)
-            startActivity(Intent(Intent.ACTION_INSTALL_PACKAGE, apkUri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
             updates.dismissPrompt()
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, R.string.update_install_unavailable, Toast.LENGTH_LONG).show()
-        } catch (_: SecurityException) {
-            Toast.makeText(this, R.string.update_install_unavailable, Toast.LENGTH_LONG).show()
+            Toast.makeText(this, R.string.update_link_unavailable, Toast.LENGTH_LONG).show()
         }
     }
 

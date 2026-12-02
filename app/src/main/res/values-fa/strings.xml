@@ -110,12 +110,7 @@
     <string name="update_current">آخرین نسخهٔ موجود را دارید.</string>
     <string name="update_available">نسخهٔ %1$s در گیت‌هاب موجود است.</string>
     <string name="update_download">دانلود به‌روزرسانی</string>
-    <string name="update_downloading">در حال دانلود و تأیید به‌روزرسانی…</string>
-    <string name="update_download_failed">دانلود یا تأیید به‌روزرسانی انجام نشد. دوباره تلاش کنید.</string>
     <string name="update_check_failed">بررسی نسخه‌های گیت‌هاب انجام نشد. دوباره تلاش کنید.</string>
-    <string name="update_ready">به‌روزرسانی تأیید شده و آماده است. نصب آن ممکن است اتصال فعال وی‌پی‌ان را قطع کند.</string>
-    <string name="update_install">نصب به‌روزرسانی</string>
     <string name="update_later">بعداً</string>
-    <string name="update_allow_installs">اجازهٔ نصب از این برنامه را بدهید، سپس برگردید و دوباره روی نصب به‌روزرسانی بزنید.</string>
-    <string name="update_install_unavailable">اندروید نتوانست برنامهٔ نصب بسته را باز کند.</string>
+    <string name="update_link_unavailable">Android نتوانست پیوند دانلود را باز کند.</string>
 </resources>

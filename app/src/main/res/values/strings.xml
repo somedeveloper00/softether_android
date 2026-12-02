@@ -110,12 +110,7 @@
     <string name="update_current">You have the latest available version.</string>
     <string name="update_available">Version %1$s is available on GitHub.</string>
     <string name="update_download">Download update</string>
-    <string name="update_downloading">Downloading and verifying the update…</string>
-    <string name="update_download_failed">The update could not be downloaded or verified. Try again.</string>
     <string name="update_check_failed">Could not check GitHub Releases. Try again.</string>
-    <string name="update_ready">The verified update is ready. Installing it may interrupt an active VPN connection.</string>
-    <string name="update_install">Install update</string>
     <string name="update_later">Later</string>
-    <string name="update_allow_installs">Allow installs from this app, then return and tap Install update again.</string>
-    <string name="update_install_unavailable">Android could not open the package installer.</string>
+    <string name="update_link_unavailable">Android could not open the download link.</string>
 </resources>

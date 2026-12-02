@@ -1,11 +1,8 @@
 package org.softether.android.update
 
-import android.content.Context
-import android.content.pm.PackageManager
 import org.json.JSONArray
 import org.softether.android.BuildConfig
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -16,17 +13,13 @@ private const val REPOSITORY = "somedeveloper00/softether_android"
 private const val RELEASES = "https://api.github.com/repos/$REPOSITORY/releases?per_page=100"
 private const val MAX_APK_BYTES = 5_000_000L
 private val tagPattern = Regex("""v(\d+\.\d+\.\d+)-([0-9a-f]{12,64})""")
-private val assetHosts = setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")
 private val redirectCodes = setOf(301, 302, 303, 307, 308)
 
-internal data class AppRelease(val version: String, val url: String, val size: Long)
+internal data class AppRelease(val version: String, val url: String)
 
-internal class GitHubUpdates(private val context: Context) {
-    private val downloadDirectory = File(context.cacheDir, "app-update")
-    val apk = File(downloadDirectory, "update.apk")
-
+internal class GitHubUpdates {
     fun check(): AppRelease? {
-        val releases = request(URI(RELEASES), setOf("api.github.com"), "application/vnd.github+json") { input ->
+        val releases = request(URI(RELEASES)) { input ->
             val response = ByteArrayOutputStream()
             input.copyBounded(response, 8_000_000)
             JSONArray(response.toString(Charsets.UTF_8.name()))
@@ -51,7 +44,7 @@ internal class GitHubUpdates(private val context: Context) {
                 ) continue
                 val size = asset.optLong("size")
                 if (size !in 1 until MAX_APK_BYTES) continue
-                newest = AppRelease(version, url, size)
+                newest = AppRelease(version, url)
                 newestVersion = parts
                 break
             }
@@ -59,43 +52,10 @@ internal class GitHubUpdates(private val context: Context) {
         return newest
     }
 
-    fun download(release: AppRelease) {
-        downloadDirectory.mkdirs()
-        val temporary = File.createTempFile("update-", ".apk", context.cacheDir)
-        try {
-            request(URI(release.url), assetHosts, "application/octet-stream") { input ->
-                temporary.outputStream().buffered().use { output ->
-                    if (input.copyBounded(output, release.size) != release.size) {
-                        throw IOException("Incomplete APK")
-                    }
-                }
-            }
-            verify(temporary, release.version)
-            if (!temporary.renameTo(apk)) throw IOException("Could not save verified APK")
-        } finally {
-            temporary.delete()
-        }
-    }
-
-    @Suppress("DEPRECATION") // The flags overloads are available back to the minimum SDK.
-    private fun verify(file: File, version: String) {
-        val manager = context.packageManager
-        val flags = PackageManager.GET_SIGNING_CERTIFICATES
-        val installed = manager.getPackageInfo(context.packageName, flags)
-        val downloaded = manager.getPackageArchiveInfo(file.path, flags)
-            ?: throw IOException("Invalid APK")
-        val installedSigners = installed.signingInfo?.apkContentsSigners?.toSet().orEmpty()
-        val downloadedSigners = downloaded.signingInfo?.apkContentsSigners?.toSet().orEmpty()
-        if (downloaded.packageName != context.packageName || downloaded.versionName != version ||
-            downloaded.longVersionCode <= installed.longVersionCode ||
-            installedSigners.isEmpty() || downloadedSigners != installedSigners
-        ) throw IOException("APK does not match the installed app")
-    }
-
-    private fun <T> request(uri: URI, hosts: Set<String>, accept: String, read: (InputStream) -> T): T {
+    private fun <T> request(uri: URI, read: (InputStream) -> T): T {
         var target = uri
         repeat(5) {
-            if (target.scheme != "https" || target.host !in hosts ||
+            if (target.scheme != "https" || target.host != "api.github.com" ||
                 target.userInfo != null || target.port != -1
             ) throw IOException("Unexpected download URL")
             val connection = target.toURL().openConnection() as HttpsURLConnection
@@ -103,7 +63,7 @@ internal class GitHubUpdates(private val context: Context) {
                 connection.instanceFollowRedirects = false
                 connection.connectTimeout = 10_000
                 connection.readTimeout = 15_000
-                connection.setRequestProperty("Accept", accept)
+                connection.setRequestProperty("Accept", "application/vnd.github+json")
                 connection.setRequestProperty("User-Agent", "SoftEther-VPN-Gate-Android")
                 val status = connection.responseCode
                 if (status == 200) return connection.inputStream.use(read)
@@ -117,12 +77,12 @@ internal class GitHubUpdates(private val context: Context) {
         throw IOException("Too many redirects")
     }
 
-    private fun InputStream.copyBounded(output: OutputStream, limit: Long): Long {
+    private fun InputStream.copyBounded(output: OutputStream, limit: Long) {
         val buffer = ByteArray(32 * 1024)
         var total = 0L
         while (true) {
             val count = read(buffer)
-            if (count < 0) return total
+            if (count < 0) return
             total += count
             if (total > limit) throw IOException("GitHub response exceeded the expected size")
             output.write(buffer, 0, count)

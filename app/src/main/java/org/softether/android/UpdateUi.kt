@@ -9,32 +9,26 @@ import org.softether.android.update.UpdatePhase
 import org.softether.android.update.UpdateState
 
 @Composable
-internal fun UpdateControls(state: UpdateState, check: () -> Unit, download: () -> Unit, install: () -> Unit) {
+internal fun UpdateControls(state: UpdateState, check: () -> Unit, openLink: () -> Unit) {
     if (state.phase != UpdatePhase.IDLE) Text(updateMessage(state))
-    UpdateAction(state, download, install)
+    if (state.phase == UpdatePhase.AVAILABLE) UpdateDownloadButton(openLink)
     TextButton(onClick = check, enabled = !state.busy) { Text(stringResource(R.string.update_check)) }
 }
 
 @Composable
-internal fun UpdatePrompt(state: UpdateState, download: () -> Unit, install: () -> Unit, dismiss: () -> Unit) {
+internal fun UpdatePrompt(state: UpdateState, openLink: () -> Unit, dismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = dismiss,
         title = { Text(stringResource(R.string.update_title)) },
         text = { Text(updateMessage(state)) },
-        confirmButton = { UpdateAction(state, download, install) },
+        confirmButton = { UpdateDownloadButton(openLink) },
         dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.update_later)) } },
     )
 }
 
 @Composable
-private fun UpdateAction(state: UpdateState, download: () -> Unit, install: () -> Unit) {
-    when (state.phase) {
-        UpdatePhase.AVAILABLE, UpdatePhase.DOWNLOAD_FAILED ->
-            TextButton(onClick = download) { Text(stringResource(R.string.update_download)) }
-        UpdatePhase.READY ->
-            TextButton(onClick = install) { Text(stringResource(R.string.update_install)) }
-        else -> Unit
-    }
+private fun UpdateDownloadButton(openLink: () -> Unit) {
+    TextButton(onClick = openLink) { Text(stringResource(R.string.update_download)) }
 }
 
 @Composable
@@ -43,8 +37,5 @@ private fun updateMessage(state: UpdateState): String = when (state.phase) {
     UpdatePhase.CHECKING -> stringResource(R.string.update_checking)
     UpdatePhase.CURRENT -> stringResource(R.string.update_current)
     UpdatePhase.AVAILABLE -> stringResource(R.string.update_available, checkNotNull(state.release).version)
-    UpdatePhase.DOWNLOADING -> stringResource(R.string.update_downloading)
-    UpdatePhase.READY -> stringResource(R.string.update_ready)
     UpdatePhase.CHECK_FAILED -> stringResource(R.string.update_check_failed)
-    UpdatePhase.DOWNLOAD_FAILED -> stringResource(R.string.update_download_failed)
 }

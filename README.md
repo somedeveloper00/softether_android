@@ -58,7 +58,7 @@ Push a new `v<versionName>-<full commit SHA>` tag pointing to a commit on
 you want to release, set `version` to its `versionName` in `app/build.gradle.kts`.
 
 ```sh
-version=0.1.13
+version=0.1.14
 tag="v$version-$(git rev-parse HEAD)"
 git tag "$tag"
 git push origin "refs/tags/$tag"
@@ -70,11 +70,16 @@ Release includes a changelog from the previous published release on the tagged
 commit's history.
 
 On ARM64 devices, the release app checks GitHub Releases when opened, at most
-once per day. Use **More → About → Check for updates** to check sooner.
-Download a newer version from the prompt or About. The app verifies the APK
-against its installed package and signing certificate, then Android asks you
-to approve installation. On first use, Android may ask you to allow installs
-from this app.
+once per day.
+
+1. In SoftEther VPN Gate, open **More → About → Check for updates**.
+2. Tap **Download update** in About or in the update prompt. Your browser
+   opens the direct GitHub link for the latest ARM64 release APK.
+3. When the download finishes, open the APK from the browser's downloads or
+   Android's Downloads folder and follow the system installer prompts.
+
+If you are installing for the first time or have an older version, you can
+download the ARM64 APK directly from [GitHub Releases](https://github.com/somedeveloper00/softether_android/releases/latest).
 
 Configure the repository's GitHub Actions secrets with
 `ANDROID_RELEASE_KEYSTORE_BASE64` for the release keystore and
