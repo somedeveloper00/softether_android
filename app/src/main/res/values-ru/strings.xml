@@ -103,4 +103,19 @@
     <string name="mirror_discovered">Сохранено из VPN Gate</string>
     <string name="mirror_built_in">Встроенное зеркало</string>
     <string name="remove_mirror">Удалить</string>
+    <string name="update_installed_version">Версия %1$s</string>
+    <string name="update_title">Обновление приложения</string>
+    <string name="update_check">Проверить обновления</string>
+    <string name="update_checking">Проверяем релизы GitHub…</string>
+    <string name="update_current">У вас установлена последняя доступная версия.</string>
+    <string name="update_available">Версия %1$s доступна на GitHub.</string>
+    <string name="update_download">Скачать обновление</string>
+    <string name="update_downloading">Скачиваем и проверяем обновление…</string>
+    <string name="update_download_failed">Не удалось скачать или проверить обновление. Попробуйте ещё раз.</string>
+    <string name="update_check_failed">Не удалось проверить релизы GitHub. Попробуйте ещё раз.</string>
+    <string name="update_ready">Обновление проверено и готово к установке. Установка может прервать активное VPN-соединение.</string>
+    <string name="update_install">Установить обновление</string>
+    <string name="update_later">Позже</string>
+    <string name="update_allow_installs">Разрешите установку из этого приложения, затем вернитесь и снова нажмите «Установить обновление».</string>
+    <string name="update_install_unavailable">Не удалось открыть установщик пакетов Android.</string>
 </resources>

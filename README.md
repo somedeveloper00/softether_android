@@ -58,6 +58,13 @@ tests the app, verifies the signed ARM64 APK is below 5 MB, and attaches it to
 a GitHub Release. The release tag includes the APK version and commit SHA, so
 commits with the same Android version get separate releases.
 
+On ARM64 devices, the release app checks GitHub Releases when opened, at most
+once per day. Use **More → About → Check for updates** to check sooner.
+Download a newer version from the prompt or About. The app verifies the APK
+against its installed package and signing certificate, then Android asks you
+to approve installation. On first use, Android may ask you to allow installs
+from this app.
+
 Configure the repository's GitHub Actions secrets with
 `ANDROID_RELEASE_KEYSTORE_BASE64` for the release keystore and
 `ANDROID_RELEASE_PASSWORD` for its password. The signing alias is

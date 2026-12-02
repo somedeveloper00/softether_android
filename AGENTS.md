@@ -16,4 +16,5 @@
 
 - Work on the existing `master` branch. Keep a linear history.
 - Make focused, buildable commits with imperative subjects. Review the staged diff and keep unrelated edits out of each commit.
+- For every task that changes the repository, commit the task's changes after verification, then push the commit to `origin/master`.
 - Keep SDK paths, credentials, signing material, downloaded upstream files, and build output out of Git.

@@ -103,4 +103,19 @@
     <string name="speed_test_description">برای اندازه‌گیری سرعت دانلود و آپلود از طریق وی‌پی‌ان، از کلادفلر در مرورگر استفاده کنید. در طول تست، اتصال وی‌پی‌ان را حفظ کنید. این تست ممکن است تا ۲۰۰ مگابایت اینترنت مصرف کند.</string>
     <string name="speed_test_open">باز کردن مرورگر</string>
     <string name="speed_test_unavailable">تست سرعت باز نشد.</string>
+    <string name="update_installed_version">نسخهٔ %1$s</string>
+    <string name="update_title">به‌روزرسانی برنامه</string>
+    <string name="update_check">بررسی به‌روزرسانی‌ها</string>
+    <string name="update_checking">در حال بررسی نسخه‌های گیت‌هاب…</string>
+    <string name="update_current">آخرین نسخهٔ موجود را دارید.</string>
+    <string name="update_available">نسخهٔ %1$s در گیت‌هاب موجود است.</string>
+    <string name="update_download">دانلود به‌روزرسانی</string>
+    <string name="update_downloading">در حال دانلود و تأیید به‌روزرسانی…</string>
+    <string name="update_download_failed">دانلود یا تأیید به‌روزرسانی انجام نشد. دوباره تلاش کنید.</string>
+    <string name="update_check_failed">بررسی نسخه‌های گیت‌هاب انجام نشد. دوباره تلاش کنید.</string>
+    <string name="update_ready">به‌روزرسانی تأیید شده و آماده است. نصب آن ممکن است اتصال فعال وی‌پی‌ان را قطع کند.</string>
+    <string name="update_install">نصب به‌روزرسانی</string>
+    <string name="update_later">بعداً</string>
+    <string name="update_allow_installs">اجازهٔ نصب از این برنامه را بدهید، سپس برگردید و دوباره روی نصب به‌روزرسانی بزنید.</string>
+    <string name="update_install_unavailable">اندروید نتوانست برنامهٔ نصب بسته را باز کند.</string>
 </resources>

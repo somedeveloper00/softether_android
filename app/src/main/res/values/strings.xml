@@ -103,4 +103,19 @@
     <string name="mirror_discovered">Saved from VPN Gate</string>
     <string name="mirror_built_in">Built in</string>
     <string name="remove_mirror">Remove</string>
+    <string name="update_installed_version">Version %1$s</string>
+    <string name="update_title">App update</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking GitHub Releases…</string>
+    <string name="update_current">You have the latest available version.</string>
+    <string name="update_available">Version %1$s is available on GitHub.</string>
+    <string name="update_download">Download update</string>
+    <string name="update_downloading">Downloading and verifying the update…</string>
+    <string name="update_download_failed">The update could not be downloaded or verified. Try again.</string>
+    <string name="update_check_failed">Could not check GitHub Releases. Try again.</string>
+    <string name="update_ready">The verified update is ready. Installing it may interrupt an active VPN connection.</string>
+    <string name="update_install">Install update</string>
+    <string name="update_later">Later</string>
+    <string name="update_allow_installs">Allow installs from this app, then return and tap Install update again.</string>
+    <string name="update_install_unavailable">Android could not open the package installer.</string>
 </resources>

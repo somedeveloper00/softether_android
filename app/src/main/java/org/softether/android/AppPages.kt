@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.softether.android.update.UpdateState
 
 internal enum class AppPage { RELAYS, CONFIG, ABOUT, MIRRORS }
 
@@ -94,7 +95,14 @@ private enum class BundledNotice(@StringRes val title: Int, val asset: String) {
 }
 
 @Composable
-internal fun AboutPage(back: () -> Unit) {
+internal fun AboutPage(
+    updatesSupported: Boolean,
+    update: UpdateState,
+    checkForUpdate: () -> Unit,
+    downloadUpdate: () -> Unit,
+    installUpdate: () -> Unit,
+    back: () -> Unit,
+) {
     var notice by rememberSaveable { mutableStateOf<BundledNotice?>(null) }
     val selected = notice
     BackHandler(enabled = selected != null) { notice = null }
@@ -128,6 +136,10 @@ internal fun AboutPage(back: () -> Unit) {
     }
     AppPageLayout(R.string.about, back, snackbar) {
         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.update_installed_version, BuildConfig.VERSION_NAME))
+        if (updatesSupported) {
+            UpdateControls(update, checkForUpdate, downloadUpdate, installUpdate)
+        }
         Text(stringResource(R.string.written_by), style = MaterialTheme.typography.bodyLarge)
         Text(stringResource(R.string.about_vpngate_credit), style = MaterialTheme.typography.bodyMedium)
         TextButton(onClick = { openLink(VPN_GATE_OVERVIEW) }) { Text(stringResource(R.string.about_vpngate_website)) }

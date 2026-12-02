@@ -67,17 +67,21 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import org.softether.android.directory.Relay
 import org.softether.android.directory.RelayLatency
+import org.softether.android.update.UpdateModel
 import java.text.DateFormat
 import java.util.Date
 
 class MainActivity : ComponentActivity() {
     private val model: BrowserModel by viewModels()
+    private val updates: UpdateModel by viewModels()
     private var pending: Intent? = null
     private val consent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val intent = pending
@@ -106,6 +110,11 @@ class MainActivity : ComponentActivity() {
                 else -> lightColorScheme(primary = Color(0xff174b83))
             }
             MaterialTheme(colorScheme = colors) {
+                val update by updates.state.collectAsStateWithLifecycle()
+                LifecycleResumeEffect(updates) {
+                    updates.checkAutomatically()
+                    onPauseOrDispose {}
+                }
                 var page by rememberSaveable { mutableStateOf(AppPage.RELAYS) }
                 val savedPages = rememberSaveableStateHolder()
                 val back = { page = AppPage.RELAYS }
@@ -123,10 +132,36 @@ class MainActivity : ComponentActivity() {
                             recreate()
                         }
                     }, ::configureKillSwitch, back)
-                    AppPage.ABOUT -> AboutPage(back)
+                    AppPage.ABOUT -> AboutPage(updates.supported, update, updates::checkManually, updates::download, ::installUpdate, back)
                     AppPage.MIRRORS -> MirrorManager(model, back)
                 }
+                if (update.showPrompt) {
+                    UpdatePrompt(update, updates::download, ::installUpdate, updates::dismissPrompt)
+                }
             }
+        }
+    }
+
+    @Suppress("DEPRECATION") // Launch the system installer for explicit user confirmation.
+    private fun installUpdate() {
+        val file = updates.apk
+        if (!file.isFile) {
+            updates.download()
+            return
+        }
+        try {
+            if (!packageManager.canRequestPackageInstalls()) {
+                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", packageName, null)))
+                Toast.makeText(this, R.string.update_allow_installs, Toast.LENGTH_LONG).show()
+                return
+            }
+            val apkUri = FileProvider.getUriForFile(this, "$packageName.updates", file)
+            startActivity(Intent(Intent.ACTION_INSTALL_PACKAGE, apkUri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            updates.dismissPrompt()
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.update_install_unavailable, Toast.LENGTH_LONG).show()
+        } catch (_: SecurityException) {
+            Toast.makeText(this, R.string.update_install_unavailable, Toast.LENGTH_LONG).show()
         }
     }
 
