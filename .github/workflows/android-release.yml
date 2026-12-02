@@ -85,8 +85,18 @@ jobs:
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
 
       - name: Test and build the compact ARM64 APK
+        shell: bash
         run: |
-          bash ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleRelease -PcompactNative=true
+          build=(bash ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleRelease -PcompactNative=true)
+          log="$RUNNER_TEMP/gradle-release.log"
+          if "${build[@]}" 2>&1 | tee "$log"; then
+            exit 0
+          fi
+          if ! grep -Eq 'https://repo\.maven\.apache\.org/.*status code 429' "$log"; then
+            exit 1
+          fi
+          echo "::warning::Maven Central rate-limited this runner. Retrying with the Google Cloud mirror."
+          "${build[@]}" -PuseMavenCentralMirror=true
 
       - name: Sign and verify the release APK
         id: apk
