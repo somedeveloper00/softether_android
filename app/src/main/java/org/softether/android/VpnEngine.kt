@@ -7,12 +7,18 @@ import android.net.ConnectivityManager
 import android.net.InetAddresses
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.VpnService
+import android.os.Binder
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.softether.android.directory.Relay
@@ -39,44 +45,50 @@ internal data class TunnelState(
 class VpnEngine : VpnService() {
     companion object {
         private const val CONNECT = "connect"
+        private const val CONNECT_IF_IDLE = "connect_if_idle"
         private const val STOP = "stop"
+        private const val KILL_SWITCH_STATUS = "kill_switch_status"
         private const val MAX_RETRIES = 5
         private const val STABLE_CONNECTION_MS = 60_000L
         private val mutableState = MutableStateFlow(TunnelState())
         internal val state = mutableState.asStateFlow()
 
         internal fun connectIntent(context: Context, relay: Relay, transport: Transport) =
-            Intent(context, VpnEngine::class.java).setAction(CONNECT)
-                .putExtra("ip", relay.ip)
-                .putExtra("name", relay.host.ifBlank { relay.ip })
-                .putExtra("tcp", relay.tcp ?: 0)
-                .putExtra("udp", relay.udpPort ?: 0)
-                .putExtra("transport", transport.name)
+            VpnConnection(relay, transport).putExtras(Intent(context, VpnEngine::class.java).setAction(CONNECT))
+
+        internal fun shortcutConnectIntent(context: Context, connection: VpnConnection) =
+            connection.putExtras(Intent(context, VpnEngine::class.java).setAction(CONNECT_IF_IDLE))
 
         internal fun stopIntent(context: Context) = Intent(context, VpnEngine::class.java).setAction(STOP)
+
+        internal fun killSwitchStatusIntent(context: Context) =
+            Intent(context, VpnEngine::class.java).setAction(KILL_SWITCH_STATUS)
     }
+
+    internal inner class KillSwitchStatusBinder : Binder() {
+        fun isEnabled(): Boolean = isLockdownEnabled
+    }
+
+    override fun onBind(intent: Intent?): IBinder? =
+        if (intent?.action == KILL_SWITCH_STATUS) KillSwitchStatusBinder() else super.onBind(intent)
 
     @Volatile private var stopped = false
     private var revoked = false
     private var destroyed = false
     private var worker: Thread? = null
-    private var nextSession: SessionRequest? = null
+    private var nextSession: VpnConnection? = null
     // Network changes and stop requests wake the worker even when it is waiting offline.
     private val wakeups = ArrayBlockingQueue<Unit>(1)
     private val notifications get() = getSystemService(NotificationManager::class.java)
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            CONNECT -> {
-                val ip = intent.getStringExtra("ip")
-                val name = intent.getStringExtra("name")
-                val transport = Transport.entries.firstOrNull { it.name == intent.getStringExtra("transport") }
-                if (ip != null && name != null && transport != null) {
-                    val session = SessionRequest(ip, name, transport, intent.getIntExtra("tcp", 0),
-                        intent.getIntExtra("udp", 0))
+            CONNECT, CONNECT_IF_IDLE -> {
+                val session = VpnConnection.from(intent)
+                if (session != null) {
                     if (worker == null) {
                         startSession(session)
-                    } else {
+                    } else if (intent.action == CONNECT) {
                         nextSession = session
                         requestStop()
                     }
@@ -93,17 +105,14 @@ class VpnEngine : VpnService() {
         return START_NOT_STICKY
     }
 
-    private data class SessionRequest(
-        val ip: String, val name: String, val transport: Transport, val tcp: Int, val udp: Int,
-    )
-
-    private fun startSession(session: SessionRequest) {
+    private fun startSession(session: VpnConnection) {
         stopped = false
         revoked = false
         val label = "${session.name} · ${session.transport.name}"
-        mutableState.value = TunnelState(session.name, session.transport)
         VpnNotifier.createChannel(this)
         startForeground(VpnNotifier.ID, VpnNotifier.build(this, label, TunnelPhase.CONNECTING))
+        session.remember(this)
+        publishState(TunnelState(session.name, session.transport))
         worker = Thread({
             runSession(session.ip, label, session.transport, session.tcp, session.udp)
         }, "SoftEther VPN").also { it.start() }
@@ -113,7 +122,7 @@ class VpnEngine : VpnService() {
         stopped = true
         wakeups.offer(Unit)
         if (worker != null) {
-            mutableState.value = mutableState.value.copy(phase = TunnelPhase.DISCONNECTING)
+            publishState(mutableState.value.copy(phase = TunnelPhase.DISCONNECTING))
         } else {
             stopSelf()
         }
@@ -132,6 +141,7 @@ class VpnEngine : VpnService() {
         nextSession = null
         stopped = true
         wakeups.offer(Unit)
+        if (mutableState.value.active) publishState(TunnelState())
         super.onDestroy()
     }
 
@@ -139,38 +149,53 @@ class VpnEngine : VpnService() {
         var tunnel: ParcelFileDescriptor? = null
         var failureMessage: String? = null
         val networks = getSystemService(ConnectivityManager::class.java)
+        val previousBinding = networks.boundNetworkForProcess
+        val underlying = AtomicReference<Network?>()
         val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) { wakeups.offer(Unit) }
-            override fun onLost(network: Network) { wakeups.offer(Unit) }
-            override fun onBlockedStatusChanged(network: Network, blocked: Boolean) { wakeups.offer(Unit) }
+            override fun onAvailable(network: Network) {
+                underlying.set(network)
+                wakeups.offer(Unit)
+            }
+
+            override fun onLost(network: Network) {
+                underlying.compareAndSet(network, null)
+                wakeups.offer(Unit)
+            }
         }
         var registered = false
         try {
-            networks.registerDefaultNetworkCallback(callback)
+            val request = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                .build()
+            if (Build.VERSION.SDK_INT >= 31) {
+                networks.registerBestMatchingNetworkCallback(request, callback, Handler(mainLooper))
+            } else {
+                networks.requestNetwork(request, callback)
+            }
             registered = true
             SeNative.prepareAndInit(this)
             val config = configuration(ip, transport, tcp, udp)
             var retries = 0
             var retryAt = 0L
             while (!stopped) {
-                val network = awaitNetwork(networks, label, retryAt) ?: return
+                val network = awaitNetwork(underlying, label, retryAt) ?: return
                 if (stopped) return
                 publishPhase(label, if (retries > 0) TunnelPhase.RECONNECTING else TunnelPhase.CONNECTING)
                 var connectedAt: Long? = null
-                val previousBinding = networks.boundNetworkForProcess
-                val bindCellular = previousBinding != network &&
-                    networks.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
                 try {
-                    if (bindCellular && !networks.bindProcessToNetwork(network)) {
-                        throw ConnectionInterrupted("The mobile network changed.", networkChanged = true)
+                    // The native core opens its own sockets. Keep those sockets and
+                    // directory requests on the underlying network.
+                    if (networks.boundNetworkForProcess != network && !networks.bindProcessToNetwork(network)) {
+                        throw ConnectionInterrupted("The network changed.", networkChanged = true)
                     }
                     val handle = SeNative.nativeConnect(config, false)
                     check(handle != 0L) { "Could not start the SoftEther session." }
                     try {
-                        if (!awaitConfiguration(networks, network, handle)) return
+                        if (!awaitConfiguration(underlying, network, handle)) return
                         verifyRelay(ip, handle)
                         if (stopped) return
-                        checkNetwork(networks, network)
+                        checkNetwork(underlying, network)
                         val replacement = createTunnel(label, handle, network)
                         val previous = tunnel
                         tunnel = replacement
@@ -179,7 +204,7 @@ class VpnEngine : VpnService() {
                         SeNative.nativeSetTunFd(handle, replacement.fd)
                         connectedAt = SystemClock.elapsedRealtime()
                         publishPhase(label, TunnelPhase.CONNECTED)
-                        monitorConnection(networks, network, handle)
+                        monitorConnection(underlying, network, handle)
                     } finally {
                         SeNative.nativeDisconnect(handle)
                     }
@@ -194,14 +219,6 @@ class VpnEngine : VpnService() {
                     if (retries == MAX_RETRIES) throw failure
                     retryAt = SystemClock.elapsedRealtime() + (1_000L shl retries)
                     retries++
-                } finally {
-                    // The prebuilt native core opens its own sockets. Release the
-                    // process binding after its final socket has been closed.
-                    if (bindCellular && networks.boundNetworkForProcess == network &&
-                        !networks.bindProcessToNetwork(previousBinding)
-                    ) {
-                        networks.bindProcessToNetwork(null)
-                    }
                 }
             }
         } catch (failure: Exception) {
@@ -213,6 +230,11 @@ class VpnEngine : VpnService() {
                 tunnel?.close()
             } finally {
                 try {
+                    if (networks.boundNetworkForProcess != previousBinding &&
+                        !networks.bindProcessToNetwork(previousBinding)
+                    ) {
+                        networks.bindProcessToNetwork(null)
+                    }
                     if (registered) networks.unregisterNetworkCallback(callback)
                 } finally {
                     mainExecutor.execute {
@@ -225,9 +247,9 @@ class VpnEngine : VpnService() {
                             } else {
                                 stopForeground(STOP_FOREGROUND_REMOVE)
                                 stopSelf()
-                                mutableState.value = TunnelState(
+                                publishState(TunnelState(
                                     error = if (revoked) "VPN permission was revoked." else failureMessage,
-                                )
+                                ))
                             }
                         }
                     }
@@ -239,15 +261,21 @@ class VpnEngine : VpnService() {
     private fun publishPhase(label: String, phase: TunnelPhase) {
         mainExecutor.execute {
             if (!stopped && mutableState.value.phase != phase) {
-                mutableState.value = mutableState.value.copy(phase = phase)
+                publishState(mutableState.value.copy(phase = phase))
                 notifications.notify(VpnNotifier.ID, VpnNotifier.build(this, label, phase))
             }
         }
     }
 
-    private fun awaitNetwork(networks: ConnectivityManager, label: String, retryAt: Long): Network? {
+    private fun publishState(state: TunnelState) {
+        if (mutableState.value == state) return
+        mutableState.value = state
+        VpnWidget.refresh(this)
+    }
+
+    private fun awaitNetwork(underlying: AtomicReference<Network?>, label: String, retryAt: Long): Network? {
         while (!stopped) {
-            val network = networks.activeNetwork
+            val network = underlying.get()
             if (network == null) {
                 publishPhase(label, TunnelPhase.WAITING_FOR_NETWORK)
                 wakeups.take()
@@ -261,10 +289,10 @@ class VpnEngine : VpnService() {
         return null
     }
 
-    private fun awaitConfiguration(networks: ConnectivityManager, network: Network, handle: Long): Boolean {
+    private fun awaitConfiguration(underlying: AtomicReference<Network?>, network: Network, handle: Long): Boolean {
         val deadline = SystemClock.elapsedRealtime() + 40_000L
         while (!stopped) {
-            checkNetwork(networks, network)
+            checkNetwork(underlying, network)
             if (connectionStatus(handle, "Relay connection failed.") == SeNative.STATUS_CONFIG_OK) return true
             if (SystemClock.elapsedRealtime() >= deadline) throw ConnectionInterrupted("Relay connection timed out.")
             wakeups.poll(200, TimeUnit.MILLISECONDS)
@@ -272,16 +300,16 @@ class VpnEngine : VpnService() {
         return false
     }
 
-    private fun monitorConnection(networks: ConnectivityManager, network: Network, handle: Long) {
+    private fun monitorConnection(underlying: AtomicReference<Network?>, network: Network, handle: Long) {
         while (!stopped) {
-            checkNetwork(networks, network)
+            checkNetwork(underlying, network)
             connectionStatus(handle, "The relay disconnected.")
             wakeups.poll(1, TimeUnit.SECONDS)
         }
     }
 
-    private fun checkNetwork(networks: ConnectivityManager, expected: Network) {
-        if (networks.activeNetwork != expected) {
+    private fun checkNetwork(underlying: AtomicReference<Network?>, expected: Network) {
+        if (underlying.get() != expected) {
             throw ConnectionInterrupted("The network changed.", networkChanged = true)
         }
     }
@@ -316,9 +344,6 @@ class VpnEngine : VpnService() {
             .setBlocking(true)
             // Keep tunneled packets small enough for mobile paths with reduced MTU.
             .setMtu(1280)
-            // The upstream native library owns its sockets. Exclude this UID
-            // so its tunnel and directory sockets keep using the underlying network.
-            .addDisallowedApplication(packageName)
             .addAddress(info[0], prefix)
             .addRoute("0.0.0.0", 0)
             .apply { dns.forEach { addDnsServer(it) } }

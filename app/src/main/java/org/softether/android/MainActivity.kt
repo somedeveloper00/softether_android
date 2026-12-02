@@ -1,12 +1,15 @@
 package org.softether.android
 
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.ServiceConnection
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
+import android.os.IBinder
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -28,7 +31,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -122,15 +124,10 @@ class MainActivity : ComponentActivity() {
                     AppPage.RELAYS -> savedPages.SaveableStateProvider(AppPage.RELAYS.name) {
                         Browser(
                             model, ::requestTunnel, { startService(VpnEngine.stopIntent(this)) },
-                            ::openSpeedTest, ::reportBug, { page = it },
+                            ::reportBug, { page = it },
                         )
                     }
-                    AppPage.CONFIG -> ConfigPage(AppLanguage.selected(this), { choice ->
-                        if (choice != AppLanguage.selected(this)) {
-                            choice.save(this)
-                            recreate()
-                        }
-                    }, ::configureKillSwitch, back)
+                    AppPage.CONFIG -> Config(back)
                     AppPage.ABOUT -> AboutPage(updates.supported, update, updates::checkManually, ::openUpdateLink, back)
                     AppPage.MIRRORS -> MirrorManager(model, back)
                 }
@@ -149,6 +146,34 @@ class MainActivity : ComponentActivity() {
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(this, R.string.update_link_unavailable, Toast.LENGTH_LONG).show()
         }
+    }
+
+    @Composable
+    private fun Config(back: () -> Unit) {
+        var killSwitchEnabled by remember { mutableStateOf<Boolean?>(null) }
+        LifecycleResumeEffect(Unit) {
+            killSwitchEnabled = null
+            val connection = object : ServiceConnection {
+                override fun onServiceConnected(name: ComponentName, service: IBinder) {
+                    killSwitchEnabled = runCatching {
+                        (service as? VpnEngine.KillSwitchStatusBinder)?.isEnabled()
+                    }.getOrNull()
+                }
+
+                override fun onServiceDisconnected(name: ComponentName) {
+                    killSwitchEnabled = null
+                }
+            }
+            bindService(VpnEngine.killSwitchStatusIntent(this@MainActivity), connection, Context.BIND_AUTO_CREATE)
+            onPauseOrDispose { unbindService(connection) }
+        }
+        ConfigPage(AppLanguage.selected(this), killSwitchEnabled, { choice ->
+            if (choice != AppLanguage.selected(this)) {
+                choice.save(this)
+                VpnWidget.refresh(this)
+                recreate()
+            }
+        }, ::configureKillSwitch, back)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -195,19 +220,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openSpeedTest() {
-        val session = VpnEngine.state.value
-        if (!session.active || session.phase != TunnelPhase.CONNECTED) return
-        try {
-            startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse("https://speed.cloudflare.com/"))
-                    .addCategory(Intent.CATEGORY_BROWSABLE),
-            )
-        } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, R.string.speed_test_unavailable, Toast.LENGTH_LONG).show()
-        }
-    }
-
     private fun reportBug() {
         val issues = Uri.parse("https://github.com/somedeveloper00/softether_android/issues")
         try {
@@ -224,7 +236,6 @@ private fun Browser(
     model: BrowserModel,
     connect: (Relay, Transport) -> Unit,
     disconnect: () -> Unit,
-    openSpeedTest: () -> Unit,
     report: () -> Unit,
     navigate: (AppPage) -> Unit,
 ) {
@@ -295,7 +306,7 @@ private fun Browser(
             OutlinedTextField(value = query, onValueChange = { model.query.value = it },
                 label = { Text(stringResource(R.string.search_relays)) }, singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-            SessionStrip(session, disconnect, openSpeedTest)
+            SessionStrip(session, disconnect)
             val source = browser.snapshot?.source
             val mirror = source?.source?.takeUnless { it == "https://www.vpngate.net/en/" || model.isBuiltInMirror(it) }
             if (source != null) {
@@ -393,7 +404,7 @@ private fun BuildFooter() {
 }
 
 @Composable
-private fun SessionStrip(state: TunnelState, disconnect: () -> Unit, openSpeedTest: () -> Unit) {
+private fun SessionStrip(state: TunnelState, disconnect: () -> Unit) {
     if (!state.active && state.error == null) return
     Surface(color = MaterialTheme.colorScheme.secondaryContainer,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -406,7 +417,7 @@ private fun SessionStrip(state: TunnelState, disconnect: () -> Unit, openSpeedTe
             Column(Modifier.padding(start = 12.dp, end = 4.dp, top = 12.dp)) {
                 Text(status, style = MaterialTheme.typography.bodyMedium)
                 Row(Modifier.align(Alignment.End)) {
-                    SpeedTestAction(openSpeedTest)
+                    SpeedTestAction()
                     TextButton(onClick = disconnect) { Text(stringResource(R.string.disconnect)) }
                 }
             }
@@ -419,28 +430,6 @@ private fun SessionStrip(state: TunnelState, disconnect: () -> Unit, openSpeedTe
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SpeedTestAction(openSpeedTest: () -> Unit) {
-    var showDialog by rememberSaveable { mutableStateOf(false) }
-    TextButton(onClick = { showDialog = true }) { Text(stringResource(R.string.speed_test)) }
-    if (showDialog) {
-        AlertDialog(
-            onDismissRequest = { showDialog = false },
-            title = { Text(stringResource(R.string.speed_test)) },
-            text = { Text(stringResource(R.string.speed_test_description)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showDialog = false
-                    openSpeedTest()
-                }) { Text(stringResource(R.string.speed_test_open)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDialog = false }) { Text(stringResource(R.string.cancel)) }
-            },
-        )
     }
 }
 

@@ -13,6 +13,13 @@ internal val TunnelPhase.labelRes: Int
         TunnelPhase.DISCONNECTING -> R.string.phase_disconnecting
     }
 
+internal val TunnelState.shortcutStatusRes: Int
+    get() = when {
+        active -> phase.labelRes
+        error != null -> R.string.error_vpn_failed
+        else -> R.string.shortcut_disconnected
+    }
+
 // The service and JNI engine publish diagnostics in English. Translate known
 // messages at the UI boundary so a language change also updates existing errors.
 private val tunnelErrorResources = mapOf(

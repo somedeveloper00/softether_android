@@ -48,12 +48,19 @@ internal enum class AppPage { RELAYS, CONFIG, ABOUT, MIRRORS }
 @Composable
 internal fun ConfigPage(
     selected: AppLanguage,
+    killSwitchEnabled: Boolean?,
     choose: (AppLanguage) -> Unit,
     configureKillSwitch: () -> Unit,
     back: () -> Unit,
 ) {
     AppPageLayout(R.string.config, back) {
         Text(stringResource(R.string.kill_switch), style = MaterialTheme.typography.titleMedium)
+        val status = when (killSwitchEnabled) {
+            true -> R.string.kill_switch_enabled
+            false -> R.string.kill_switch_disabled
+            null -> R.string.kill_switch_status_unavailable
+        }
+        Text(stringResource(status), style = MaterialTheme.typography.bodyMedium)
         Text(stringResource(R.string.kill_switch_description), style = MaterialTheme.typography.bodyMedium)
         TextButton(onClick = configureKillSwitch) { Text(stringResource(R.string.open_vpn_settings)) }
         HorizontalDivider()
