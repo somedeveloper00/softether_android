@@ -66,7 +66,7 @@
     <string name="shortcut_disconnected">Disconnected</string>
     <string name="disconnect">Disconnect</string>
     <string name="speed_test">Speed test</string>
-    <string name="speed_test_description">Measure your connection through the VPN using Cloudflare. The test can transfer up to %1$d MB of test data.</string>
+    <string name="speed_test_description">Measure your VPN speed with MilkyWan and, if needed, Cloudflare. Uploads use generated data. Up to %1$d MB per test.</string>
     <string name="speed_test_start">Start test</string>
     <string name="speed_test_retry">Test again</string>
     <string name="speed_test_close">Close</string>
@@ -74,7 +74,7 @@
     <string name="speed_test_testing_download">Measuring download…</string>
     <string name="speed_test_testing_upload">Measuring upload…</string>
     <string name="speed_test_cancelled">Speed test cancelled.</string>
-    <string name="speed_test_failed">Could not complete the Cloudflare speed test. Try again.</string>
+    <string name="speed_test_failed">Some measurements could not finish. Try again.</string>
     <string name="speed_test_timeout">The speed test timed out.</string>
     <string name="speed_test_no_tunnel">The VPN connection is unavailable.</string>
     <string name="speed_test_download_result">Download · %1$s Mbps</string>

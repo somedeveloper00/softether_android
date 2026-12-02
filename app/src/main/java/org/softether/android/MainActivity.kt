@@ -112,10 +112,6 @@ class MainActivity : ComponentActivity() {
             }
             MaterialTheme(colorScheme = colors) {
                 val update by updates.state.collectAsStateWithLifecycle()
-                LifecycleResumeEffect(updates) {
-                    updates.checkAutomatically()
-                    onPauseOrDispose {}
-                }
                 var page by rememberSaveable { mutableStateOf(AppPage.RELAYS) }
                 val savedPages = rememberSaveableStateHolder()
                 val back = { page = AppPage.RELAYS }
@@ -128,7 +124,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     AppPage.CONFIG -> Config(back)
-                    AppPage.ABOUT -> AboutPage(updates.supported, update, updates::checkManually, ::openUpdateLink, back)
+                    AppPage.ABOUT -> AboutPage(updates.supported, update, updates::check, ::openUpdateLink, back)
                 }
                 if (update.showPrompt) {
                     UpdatePrompt(update, ::openUpdateLink, updates::dismissPrompt)

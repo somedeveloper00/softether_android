@@ -92,7 +92,7 @@
     <string name="error_certificate_save">ذخیرهٔ گواهی سرور ممکن نشد.</string>
     <string name="error_native_engine">بارگذاری موتور بومی SoftEther ممکن نشد.</string>
     <string name="speed_test">تست سرعت</string>
-    <string name="speed_test_description">اتصال خود را از طریق وی‌پی‌ان با کلادفلر اندازه‌گیری کنید. این تست ممکن است تا %1$d مگابایت دادهٔ آزمایشی منتقل کند.</string>
+    <string name="speed_test_description">سرعت وی‌پی‌ان با MilkyWan و در صورت نیاز با Cloudflare سنجیده می‌شود. برای آپلود از دادهٔ تولیدشده استفاده می‌شود. حجم آزمون حداکثر %1$d مگابایت است.</string>
     <string name="speed_test_start">شروع تست</string>
     <string name="speed_test_retry">تست دوباره</string>
     <string name="speed_test_close">بستن</string>
@@ -100,7 +100,7 @@
     <string name="speed_test_testing_download">در حال اندازه‌گیری سرعت دانلود…</string>
     <string name="speed_test_testing_upload">در حال اندازه‌گیری سرعت آپلود…</string>
     <string name="speed_test_cancelled">تست سرعت لغو شد.</string>
-    <string name="speed_test_failed">تست سرعت کلادفلر کامل نشد. دوباره تلاش کنید.</string>
+    <string name="speed_test_failed">برخی اندازه‌گیری‌ها کامل نشدند. دوباره تلاش کنید.</string>
     <string name="speed_test_timeout">زمان تست سرعت به پایان رسید.</string>
     <string name="speed_test_no_tunnel">اتصال وی‌پی‌ان در دسترس نیست.</string>
     <string name="speed_test_download_result">دانلود · %1$s مگابیت بر ثانیه</string>

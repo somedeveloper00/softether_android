@@ -92,7 +92,7 @@
     <string name="error_certificate_save">中継サーバーの証明書を保存できませんでした。</string>
     <string name="error_native_engine">SoftEther のネイティブエンジンを読み込めませんでした。</string>
     <string name="speed_test">速度テスト</string>
-    <string name="speed_test_description">Cloudflare を使って VPN 経由の接続を測定します。最大 %1$d MB のテストデータを転送します。</string>
+    <string name="speed_test_description">MilkyWan（必要に応じて Cloudflare）で VPN の速度を測ります。アップロードには生成したデータを使います。通信量は最大 %1$d MB です。</string>
     <string name="speed_test_start">テストを開始</string>
     <string name="speed_test_retry">再テスト</string>
     <string name="speed_test_close">閉じる</string>
@@ -100,7 +100,7 @@
     <string name="speed_test_testing_download">ダウンロード速度を測定中…</string>
     <string name="speed_test_testing_upload">アップロード速度を測定中…</string>
     <string name="speed_test_cancelled">速度テストをキャンセルしました。</string>
-    <string name="speed_test_failed">Cloudflare の速度テストを完了できませんでした。もう一度お試しください。</string>
+    <string name="speed_test_failed">一部の測定を完了できませんでした。もう一度お試しください。</string>
     <string name="speed_test_timeout">速度テストがタイムアウトしました。</string>
     <string name="speed_test_no_tunnel">VPN 接続を利用できません。</string>
     <string name="speed_test_download_result">ダウンロード · %1$s Mbps</string>

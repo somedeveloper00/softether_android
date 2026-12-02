@@ -66,7 +66,7 @@
     <string name="shortcut_disconnected">Отключено</string>
     <string name="disconnect">Отключиться</string>
     <string name="speed_test">Проверка скорости</string>
-    <string name="speed_test_description">Проверьте качество соединения через VPN с помощью Cloudflare. Тест может передать до %1$d МБ данных.</string>
+    <string name="speed_test_description">Тест измеряет скорость VPN через MilkyWan и при необходимости Cloudflare. Для отправки используются сгенерированные данные. Расход трафика до %1$d МБ.</string>
     <string name="speed_test_start">Начать тест</string>
     <string name="speed_test_retry">Повторить тест</string>
     <string name="speed_test_close">Закрыть</string>
@@ -74,7 +74,7 @@
     <string name="speed_test_testing_download">Измерение скорости скачивания…</string>
     <string name="speed_test_testing_upload">Измерение скорости отправки…</string>
     <string name="speed_test_cancelled">Тест скорости отменён.</string>
-    <string name="speed_test_failed">Не удалось завершить тест скорости Cloudflare. Попробуйте снова.</string>
+    <string name="speed_test_failed">Не удалось завершить все измерения. Попробуйте снова.</string>
     <string name="speed_test_timeout">Время ожидания теста скорости истекло.</string>
     <string name="speed_test_no_tunnel">VPN-соединение недоступно.</string>
     <string name="speed_test_download_result">Скачивание · %1$s Мбит/с</string>

@@ -25,14 +25,14 @@ class SpeedTestTest {
                 override fun usingProxy() = false
                 override fun disconnect() = Unit
                 override fun getResponseCode() = HTTP_OK
-                override fun getInputStream() = ByteArrayInputStream(ByteArray(url.query.substringAfter('=').toInt()))
+                override fun getInputStream() = ByteArrayInputStream(ByteArray(getRequestProperty("Range").substringAfter('-').toInt() + 1))
                 override fun getOutputStream() = ByteArrayOutputStream()
             }
         }
         val updates = mutableListOf<SpeedTestProgress>()
         val result = test.run { updates.add(it) }
         val latency = updates.filter { it.stage == SpeedTestStage.LATENCY && it.latencyMs != null }
-        assertEquals(8, latency.size)
+        assertEquals(3, latency.size)
         assertEquals(null, latency.first().jitterMs)
         assertEquals(result.jitterMs, latency.last().jitterMs)
         val download = updates.filter { it.stage == SpeedTestStage.DOWNLOAD && it.downloadMbps != null }
@@ -42,6 +42,27 @@ class SpeedTestTest {
         assertTrue(upload.size > 1)
         assertTrue(upload.all { it.downloadMbps == result.downloadMbps })
         assertEquals(result.uploadMbps, upload.last().uploadMbps)
+    }
+
+    @Test
+    fun fallbackDownloadSurvivesRejectedUploadsAndLatency() = runBlocking {
+        var now = 0L
+        val test = SpeedTest(nanoTime = { now += 250_000_000L; now }) { url ->
+            object : HttpURLConnection(url) {
+                override fun connect() = Unit
+                override fun usingProxy() = false
+                override fun disconnect() = Unit
+                override fun getResponseCode() = if (url.path == "/__down") HTTP_OK else HTTP_UNAVAILABLE
+                override fun getInputStream() = ByteArrayInputStream(ByteArray(url.query.substringAfter('=').toInt()))
+                override fun getOutputStream() = ByteArrayOutputStream()
+            }
+        }
+        val result = test.run {}
+        assertTrue(result.downloadMbps!! > 0)
+        assertTrue(result.downloadHistory.isNotEmpty())
+        assertEquals(null, result.latencyMs)
+        assertEquals(null, result.uploadMbps)
+        assertTrue(result.uploadHistory.isEmpty())
     }
 
     @Test
