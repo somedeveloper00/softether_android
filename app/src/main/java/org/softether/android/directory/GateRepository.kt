@@ -21,6 +21,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import org.jsoup.Jsoup
+import java.io.IOException
+import java.io.UncheckedIOException
 import java.net.HttpURLConnection
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -71,20 +73,18 @@ internal class GateRepository(private val context: Context) {
     }
 
     suspend fun refreshMirrors(): Boolean = withContext(Dispatchers.IO) {
-        val fresh = sequenceOf("en", "ja", "cn")
-            .mapNotNull { locale -> fetch("https://www.vpngate.net/$locale/sites.aspx", timeout = 2_500) }
-            .map { html -> GateFeed.mirrorUrls(html, ::resolveMirrorHost) }
-            .firstOrNull { it.isNotEmpty() }.orEmpty()
+        val fresh = readPrimaryMirrorList() ?: firstBackupResult(::readMirrorList)
+            ?: return@withContext false
         catalog.saveDiscovered(fresh)
-        fresh.isNotEmpty()
+        true
     }
 
     suspend fun refresh(): DirectorySnapshot = withContext(Dispatchers.IO) {
         val snapshot = coroutineScope {
-            val discovered = async { refreshMirrors() }
+            val discovered = async { readPrimaryMirrorList()?.let(catalog::saveDiscovered) }
             val primary = readDirectory("https://www.vpngate.net/en/")
             discovered.await()
-            primary ?: findBackupDirectory()
+            primary ?: firstBackupResult(::readDirectory)
         }
             ?: error("Could not refresh VPN Gate.")
         database.withTransaction {
@@ -95,16 +95,23 @@ internal class GateRepository(private val context: Context) {
         snapshot
     }
 
-    private suspend fun findBackupDirectory(): DirectorySnapshot? {
+    private fun readPrimaryMirrorList(): List<String>? = sequenceOf("en", "ja", "cn")
+        .firstNotNullOfOrNull { locale -> readMirrorList("https://www.vpngate.net/$locale/") }
+
+    private fun readMirrorList(site: String): List<String>? = fetch(URI(site).resolve("sites.aspx").toString())
+        ?.let { html -> GateFeed.mirrorUrls(html, ::resolveMirrorHost) }
+        ?.takeIf { it.isNotEmpty() }
+
+    private suspend fun <T : Any> firstBackupResult(read: (String) -> T?): T? {
         for (batch in catalog.fallbackUrls().chunked(6)) {
             val result = coroutineScope {
-                val remaining = batch.map { url -> async { readDirectory(url) } }.toMutableList()
+                val remaining = batch.map { url -> async { read(url) } }.toMutableList()
                 try {
                     while (remaining.isNotEmpty()) {
-                        val (request, snapshot) = select<Pair<Deferred<DirectorySnapshot?>, DirectorySnapshot?>> {
+                        val (request, value) = select<Pair<Deferred<T?>, T?>> {
                             for (attempt in remaining) attempt.onAwait { attempt to it }
                         }
-                        if (snapshot != null) return@coroutineScope snapshot
+                        if (value != null) return@coroutineScope value
                         remaining.remove(request)
                     }
                     null
@@ -157,7 +164,9 @@ internal class GateRepository(private val context: Context) {
             if (response.statusCode() == HttpURLConnection.HTTP_OK) response.body() else null
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: java.io.IOException) {
+        } catch (_: IOException) {
+            null
+        } catch (_: UncheckedIOException) {
             null
         }
     }
