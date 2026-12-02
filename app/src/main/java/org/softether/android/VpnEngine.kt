@@ -395,9 +395,9 @@ class VpnEngine : VpnService() {
         set("ClientOption/PortUDP", "uint", if (transport == Transport.UDP) udp else 0)
         set("ClientOption/HubName", "string", "VPNGATE")
         // The first TCP socket is bidirectional so DHCP can complete immediately.
-        // A second socket lets the same session continue if one socket drops.
+        // Additional TCP sockets share traffic up to the relay's negotiated limit.
         set("ClientOption/HalfConnection", "bool", false)
-        set("ClientOption/MaxConnection", "uint", if (transport == Transport.TCP) 2 else 1)
+        set("ClientOption/MaxConnection", "uint", if (transport == Transport.TCP) 4 else 1)
         set("ClientOption/DisableQoS", "bool", true)
         set("ClientOption/NoUdpAcceleration", "bool", true)
         set("ClientAuth/Username", "string", "vpn")
