@@ -66,6 +66,7 @@
     <string name="shortcut_disconnected">未接続</string>
     <string name="disconnect">切断</string>
     <string name="session_status">%1$s · %2$s</string>
+    <string name="public_ip_address">公開 IP アドレス：%1$s</string>
     <string name="relay_transport">%1$s · %2$s</string>
     <string name="latency_value">%1$s %2$d ms</string>
     <string name="latency_no_reply">%1$s 応答なし</string>

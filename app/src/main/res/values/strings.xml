@@ -82,6 +82,7 @@
     <string name="speed_test_latency_result">Latency · %1$s ms</string>
     <string name="speed_test_jitter_result">Jitter · %1$s ms</string>
     <string name="session_status">%1$s · %2$s</string>
+    <string name="public_ip_address">Public IP address: %1$s</string>
     <string name="relay_transport">%1$s · %2$s</string>
     <string name="latency_value">%1$s %2$d ms</string>
     <string name="latency_no_reply">%1$s No reply</string>

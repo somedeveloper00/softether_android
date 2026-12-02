@@ -66,6 +66,7 @@
     <string name="shortcut_disconnected">قطع اتصال</string>
     <string name="disconnect">قطع اتصال</string>
     <string name="session_status">%1$s · %2$s</string>
+    <string name="public_ip_address">نشانی آی‌پی عمومی: %1$s</string>
     <string name="relay_transport">%1$s · %2$s</string>
     <string name="latency_value">%1$s %2$d میلی‌ثانیه</string>
     <string name="latency_no_reply">%1$s بدون پاسخ</string>

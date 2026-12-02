@@ -16,11 +16,16 @@ import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
+import android.widget.Toast
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.softether.android.directory.Relay
 
 internal enum class Transport { TCP, UDP }
@@ -196,7 +201,11 @@ class VpnEngine : VpnService() {
                         verifyRelay(ip, handle)
                         if (stopped) return
                         checkNetwork(underlying, network)
-                        val replacement = createTunnel(label, handle, network)
+                        val info = SeNative.nativeGetIPv4Info(handle)
+                        check(info != null && info.size >= 5 && info[0].isNotBlank()) {
+                            "The relay did not provide an IPv4 address."
+                        }
+                        val replacement = createTunnel(label, info, network)
                         val previous = tunnel
                         tunnel = replacement
                         previous?.close()
@@ -204,7 +213,21 @@ class VpnEngine : VpnService() {
                         SeNative.nativeSetTunFd(handle, replacement.fd)
                         connectedAt = SystemClock.elapsedRealtime()
                         publishPhase(label, TunnelPhase.CONNECTED)
-                        monitorConnection(underlying, network, handle)
+                        val lookup = CoroutineScope(Dispatchers.IO).launch {
+                            val address = fetchPublicIp(networks, info[0]) ?: return@launch
+                            withContext(Dispatchers.Main) {
+                                if (!stopped && underlying.get() == network) {
+                                    val message = AppLanguage.localized(this@VpnEngine)
+                                        .getString(R.string.public_ip_address, address)
+                                    Toast.makeText(this@VpnEngine, message, Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                        try {
+                            monitorConnection(underlying, network, handle)
+                        } finally {
+                            lookup.cancel()
+                        }
                     } finally {
                         SeNative.nativeDisconnect(handle)
                     }
@@ -324,9 +347,7 @@ class VpnEngine : VpnService() {
 
     private class ConnectionInterrupted(message: String, val networkChanged: Boolean = false) : Exception(message)
 
-    private fun createTunnel(label: String, handle: Long, network: Network): ParcelFileDescriptor {
-        val info = SeNative.nativeGetIPv4Info(handle)
-        check(info != null && info.size >= 5 && info[0].isNotBlank()) { "The relay did not provide an IPv4 address." }
+    private fun createTunnel(label: String, info: Array<String>, network: Network): ParcelFileDescriptor {
         val hasGateway = info[2].isNotBlank() && info[2] != "0.0.0.0"
         val hasDhcpDefault = info.getOrNull(5).orEmpty().split(';').any { route ->
             route.startsWith("0.0.0.0/0@") && route.substringAfter('@') !in listOf("", "0.0.0.0")
