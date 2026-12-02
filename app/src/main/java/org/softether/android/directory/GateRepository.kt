@@ -63,20 +63,10 @@ internal class GateRepository(private val context: Context) {
         .addMigrations(addCountryCode).build()
     private val dao = database.relays()
     private val catalog = MirrorCatalog(context)
-    val mirrors = catalog.mirrors
     fun isBuiltInMirror(url: String) = catalog.isBuiltIn(url)
-    fun addMirror(input: String) = catalog.add(input)
-    fun removeMirror(mirror: BackupMirror) = catalog.remove(mirror)
 
     suspend fun cached(): DirectorySnapshot? = database.withTransaction {
         dao.source()?.let { DirectorySnapshot(dao.list(), it) }
-    }
-
-    suspend fun refreshMirrors(): Boolean = withContext(Dispatchers.IO) {
-        val fresh = readPrimaryMirrorList() ?: firstBackupResult(::readMirrorList)
-            ?: return@withContext false
-        catalog.saveDiscovered(fresh)
-        true
     }
 
     suspend fun refresh(): DirectorySnapshot = withContext(Dispatchers.IO) {

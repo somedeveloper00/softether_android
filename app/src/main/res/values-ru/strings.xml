@@ -37,7 +37,6 @@
     <string name="sort_sessions">Число подключений</string>
     <string name="refresh">Обновить</string>
     <string name="more">Ещё</string>
-    <string name="add_mirror">Добавить зеркало</string>
     <string name="report_bug">Сообщить об ошибке</string>
     <string name="search_relays">Поиск по стране, имени хоста или IP</string>
     <string name="directory_updated">Обновлено %1$s</string>
@@ -49,11 +48,6 @@
     <string name="relay_logging">Журналирование на сервере · %1$s</string>
     <string name="connect_tcp">Подключиться по TCP</string>
     <string name="connect_udp">Подключиться по UDP</string>
-    <string name="add_fallback_mirror">Добавить резервное зеркало</string>
-    <string name="mirror_address">Адрес зеркала</string>
-    <string name="mirror_invalid">Введите URL зеркала с общедоступным IP-адресом.</string>
-    <string name="mirror_help">Введите IP-адрес и порт зеркала из списка VPN Gate.</string>
-    <string name="save">Сохранить</string>
     <string name="cancel">Отмена</string>
     <string name="github_issues_unavailable">Не удалось открыть GitHub Issues.</string>
     <string name="build_details">v%1$s · %2$s · %3$s</string>
@@ -113,15 +107,6 @@
     <string name="error_certificate_changed">Сертификат сервера изменился. Выберите другой сервер.</string>
     <string name="error_certificate_save">Не удалось сохранить сертификат сервера.</string>
     <string name="error_native_engine">Не удалось загрузить нативный движок SoftEther.</string>
-    <string name="manage_mirrors">Управление зеркалами</string>
-    <string name="mirrors_intro">Резервные зеркала списка серверов</string>
-    <string name="mirrors_refreshing">Поиск новых зеркал VPN Gate…</string>
-    <string name="mirrors_updated">Список резервных зеркал обновлён.</string>
-    <string name="mirrors_refresh_failed">Не удалось обновить зеркала. Сохранённые зеркала доступны.</string>
-    <string name="mirror_custom">Добавлено вами</string>
-    <string name="mirror_discovered">Сохранено из VPN Gate</string>
-    <string name="mirror_built_in">Встроенное зеркало</string>
-    <string name="remove_mirror">Удалить</string>
     <string name="update_installed_version">Версия %1$s</string>
     <string name="update_title">Обновление приложения</string>
     <string name="update_check">Проверить обновления</string>

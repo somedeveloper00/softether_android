@@ -101,15 +101,6 @@ internal object GateFeed {
             uri.rawFragment == null && uri.host?.let(::publicIpv4) == true
     }.getOrDefault(false)
 
-    fun customMirror(input: String): String? = runCatching {
-        val text = input.trim()
-        val uri = URI(if ("://" in text) text else "http://$text")
-        require(uri.path in listOf("", "/", "/en", "/en/"))
-        require(uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null)
-        val port = if (uri.port == -1) if (uri.scheme == "https") 443 else 80 else uri.port
-        URI(uri.scheme, null, uri.host, port, "/en/", null, null).toString().takeIf(::validMirror)
-    }.getOrNull()
-
     private fun publicIpv4(ip: String): Boolean {
         if (!ipPattern.matches(ip)) return false
         val octets = ip.split('.')

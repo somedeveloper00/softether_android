@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.softether.android.update.UpdateState
 
-internal enum class AppPage { RELAYS, CONFIG, ABOUT, MIRRORS }
+internal enum class AppPage { RELAYS, CONFIG, ABOUT }
 
 @Composable
 internal fun ConfigPage(

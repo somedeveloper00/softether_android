@@ -21,7 +21,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.softether.android.directory.DirectorySnapshot
-import org.softether.android.directory.BackupMirror
 import org.softether.android.directory.GateRepository
 import org.softether.android.directory.Relay
 import org.softether.android.directory.RelayLatency
@@ -42,14 +41,10 @@ internal data class BrowserState(
     val failed: Boolean = false,
 )
 
-internal enum class MirrorRefresh { IDLE, REFRESHING, UPDATED, FAILED }
 
 internal class BrowserModel(application: Application) : AndroidViewModel(application) {
     private val repository = GateRepository(application)
     private val settings = application.getSharedPreferences("browser", 0)
-    val mirrors = repository.mirrors
-    private val mirrorRefreshState = MutableStateFlow(MirrorRefresh.IDLE)
-    val mirrorRefresh = mirrorRefreshState.asStateFlow()
     val browser = MutableStateFlow(BrowserState())
     val query = MutableStateFlow("")
     val displayLocale = MutableStateFlow<Locale>(AppLanguage.localized(application).resources.configuration.locales[0])
@@ -85,23 +80,7 @@ internal class BrowserModel(application: Application) : AndroidViewModel(applica
         settings.edit().putString("sort", order.name).apply()
     }
 
-    fun addMirror(input: String) = repository.addMirror(input)
-    fun removeMirror(mirror: BackupMirror) = repository.removeMirror(mirror)
     fun isBuiltInMirror(url: String) = repository.isBuiltInMirror(url)
-
-    fun refreshMirrors() {
-        if (mirrorRefreshState.value == MirrorRefresh.REFRESHING) return
-        mirrorRefreshState.value = MirrorRefresh.REFRESHING
-        viewModelScope.launch {
-            mirrorRefreshState.value = try {
-                if (repository.refreshMirrors()) MirrorRefresh.UPDATED else MirrorRefresh.FAILED
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                MirrorRefresh.FAILED
-            }
-        }
-    }
 
     suspend fun measureVisible(relays: Flow<List<Relay>>) {
         relays.collectLatest { visible ->

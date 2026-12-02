@@ -129,7 +129,6 @@ class MainActivity : ComponentActivity() {
                     }
                     AppPage.CONFIG -> Config(back)
                     AppPage.ABOUT -> AboutPage(updates.supported, update, updates::checkManually, ::openUpdateLink, back)
-                    AppPage.MIRRORS -> MirrorManager(model, back)
                 }
                 if (update.showPrompt) {
                     UpdatePrompt(update, ::openUpdateLink, updates::dismissPrompt)
@@ -289,10 +288,6 @@ private fun Browser(
                     DropdownMenuItem(text = { Text(stringResource(R.string.about)) }, onClick = {
                         moreMenu = false
                         navigate(AppPage.ABOUT)
-                    })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.manage_mirrors)) }, onClick = {
-                        moreMenu = false
-                        navigate(AppPage.MIRRORS)
                     })
                     DropdownMenuItem(text = { Text(stringResource(R.string.report_bug)) }, onClick = {
                         moreMenu = false

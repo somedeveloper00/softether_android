@@ -7,7 +7,7 @@ This project brings the SoftEther VPN Gate project to Android for free. The proj
 | <img src="readme-res/screenshot_ru.jpg" width="280" alt="SoftEther VPN Gate in Russian"> | <img src="readme-res/screenshot_per.jpg" width="280" alt="SoftEther VPN Gate in Persian"> |
 
 ## Features
-* Using tens of backup mirrors, encrypted into the source code for maximum protection against lazy government ip blacklisting
+* Automatic directory fallback uses an encrypted bundle of backup mirrors.
 * Kill Switch (instructions)
 * Android Widgets
 * Supports русский, فارسی, 日本語 and English langauges

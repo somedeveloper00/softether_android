@@ -37,7 +37,6 @@
     <string name="sort_sessions">接続数</string>
     <string name="refresh">更新</string>
     <string name="more">その他</string>
-    <string name="add_mirror">ミラーを追加</string>
     <string name="report_bug">不具合を報告</string>
     <string name="search_relays">国、ホスト名、IP アドレスで検索</string>
     <string name="directory_updated">更新 %1$s</string>
@@ -49,11 +48,6 @@
     <string name="relay_logging">中継サーバーのログ · %1$s</string>
     <string name="connect_tcp">TCP で接続</string>
     <string name="connect_udp">UDP で接続</string>
-    <string name="add_fallback_mirror">予備ミラーを追加</string>
-    <string name="mirror_address">ミラーのアドレス</string>
-    <string name="mirror_invalid">公開 IP アドレスを含むミラーの URL を入力してください。</string>
-    <string name="mirror_help">VPN Gate に掲載されているミラーの IP とポートを入力してください。</string>
-    <string name="save">保存</string>
     <string name="cancel">キャンセル</string>
     <string name="github_issues_unavailable">GitHub Issues を開けませんでした。</string>
     <string name="build_details">v%1$s · %2$s · %3$s</string>
@@ -97,15 +91,6 @@
     <string name="error_certificate_changed">中継サーバーの証明書が変更されました。別のサーバーを選択してください。</string>
     <string name="error_certificate_save">中継サーバーの証明書を保存できませんでした。</string>
     <string name="error_native_engine">SoftEther のネイティブエンジンを読み込めませんでした。</string>
-    <string name="manage_mirrors">ミラーの管理</string>
-    <string name="mirrors_intro">サーバー一覧の予備ミラー</string>
-    <string name="mirrors_refreshing">VPN Gate の新しいミラーを確認中…</string>
-    <string name="mirrors_updated">予備ミラーを更新しました。</string>
-    <string name="mirrors_refresh_failed">ミラーを更新できませんでした。保存済みの予備ミラーを使用できます。</string>
-    <string name="mirror_custom">手動で追加</string>
-    <string name="mirror_discovered">VPN Gate から保存</string>
-    <string name="mirror_built_in">同梱ミラー</string>
-    <string name="remove_mirror">削除</string>
     <string name="speed_test">速度テスト</string>
     <string name="speed_test_description">Cloudflare を使って VPN 経由の接続を測定します。最大 %1$d MB のテストデータを転送します。</string>
     <string name="speed_test_start">テストを開始</string>

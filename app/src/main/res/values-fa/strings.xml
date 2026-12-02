@@ -37,7 +37,6 @@
     <string name="sort_sessions">تعداد اتصال‌ها</string>
     <string name="refresh">به‌روزرسانی</string>
     <string name="more">بیشتر</string>
-    <string name="add_mirror">افزودن آینه</string>
     <string name="report_bug">گزارش اشکال</string>
     <string name="search_relays">جست‌وجو بر اساس کشور، نام میزبان یا IP</string>
     <string name="directory_updated">به‌روزرسانی %1$s</string>
@@ -49,11 +48,6 @@
     <string name="relay_logging">سیاست ثبت گزارش سرور · %1$s</string>
     <string name="connect_tcp">اتصال با TCP</string>
     <string name="connect_udp">اتصال با UDP</string>
-    <string name="add_fallback_mirror">افزودن آینهٔ پشتیبان</string>
-    <string name="mirror_address">نشانی آینه</string>
-    <string name="mirror_invalid">نشانی آینه را با IP عمومی وارد کنید.</string>
-    <string name="mirror_help">IP و درگاه آینه را از VPN Gate وارد کنید.</string>
-    <string name="save">ذخیره</string>
     <string name="cancel">لغو</string>
     <string name="github_issues_unavailable">صفحهٔ گزارش اشکال در گیت‌هاب باز نشد.</string>
     <string name="build_details">v%1$s · %2$s · %3$s</string>
@@ -97,15 +91,6 @@
     <string name="error_certificate_changed">گواهی سرور تغییر کرده است. سرور دیگری را انتخاب کنید.</string>
     <string name="error_certificate_save">ذخیرهٔ گواهی سرور ممکن نشد.</string>
     <string name="error_native_engine">بارگذاری موتور بومی SoftEther ممکن نشد.</string>
-    <string name="manage_mirrors">مدیریت آینه‌ها</string>
-    <string name="mirrors_intro">آینه‌های پشتیبان فهرست سرورها</string>
-    <string name="mirrors_refreshing">در حال بررسی آینه‌های تازهٔ VPN Gate…</string>
-    <string name="mirrors_updated">آینه‌های پشتیبان به‌روز شدند.</string>
-    <string name="mirrors_refresh_failed">به‌روزرسانی آینه‌ها ممکن نشد. آینه‌های ذخیره‌شده در دسترس‌اند.</string>
-    <string name="mirror_custom">افزوده‌شده توسط شما</string>
-    <string name="mirror_discovered">ذخیره‌شده از VPN Gate</string>
-    <string name="mirror_built_in">داخلی</string>
-    <string name="remove_mirror">حذف</string>
     <string name="speed_test">تست سرعت</string>
     <string name="speed_test_description">اتصال خود را از طریق وی‌پی‌ان با کلادفلر اندازه‌گیری کنید. این تست ممکن است تا %1$d مگابایت دادهٔ آزمایشی منتقل کند.</string>
     <string name="speed_test_start">شروع تست</string>

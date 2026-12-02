@@ -37,7 +37,6 @@
     <string name="sort_sessions">Sessions</string>
     <string name="refresh">Refresh</string>
     <string name="more">More</string>
-    <string name="add_mirror">Add mirror</string>
     <string name="report_bug">Report a bug</string>
     <string name="search_relays">Search country, hostname or IP</string>
     <string name="directory_updated">Updated %1$s</string>
@@ -49,11 +48,6 @@
     <string name="relay_logging">Relay logging · %1$s</string>
     <string name="connect_tcp">Connect via TCP</string>
     <string name="connect_udp">Connect via UDP</string>
-    <string name="add_fallback_mirror">Add fallback mirror</string>
-    <string name="mirror_address">Mirror address</string>
-    <string name="mirror_invalid">Enter a public IP mirror URL.</string>
-    <string name="mirror_help">Enter the mirror IP and port from VPN Gate.</string>
-    <string name="save">Save</string>
     <string name="cancel">Cancel</string>
     <string name="github_issues_unavailable">Could not open GitHub Issues.</string>
     <string name="build_details">v%1$s · %2$s · %3$s</string>
@@ -113,15 +107,6 @@
     <string name="error_certificate_changed">The relay certificate changed. Select another relay.</string>
     <string name="error_certificate_save">Could not remember the relay certificate.</string>
     <string name="error_native_engine">Could not load the SoftEther native engine.</string>
-    <string name="manage_mirrors">Manage mirrors</string>
-    <string name="mirrors_intro">Backups for the server list</string>
-    <string name="mirrors_refreshing">Checking VPN Gate for new mirrors…</string>
-    <string name="mirrors_updated">Backup mirrors updated.</string>
-    <string name="mirrors_refresh_failed">Could not refresh mirrors. Saved backups are available.</string>
-    <string name="mirror_custom">Added by you</string>
-    <string name="mirror_discovered">Saved from VPN Gate</string>
-    <string name="mirror_built_in">Built in</string>
-    <string name="remove_mirror">Remove</string>
     <string name="update_installed_version">Version %1$s</string>
     <string name="update_title">App update</string>
     <string name="update_check">Check for updates</string>

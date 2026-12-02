@@ -54,12 +54,6 @@ class GateFeedTest {
         assertFalse(GateFeed.validMirror("http://8.8.8.8:30805/en/?next=example.com"))
     }
 
-    @Test fun customMirrorNormalizesAddressAndRejectsUnrelatedUrls() {
-        assertEquals("http://8.8.8.8:30805/en/", GateFeed.customMirror("8.8.8.8:30805"))
-        assertEquals("https://8.8.8.8:443/en/", GateFeed.customMirror("https://8.8.8.8/en"))
-        assertEquals(null, GateFeed.customMirror("http://127.0.0.1:30805/en/"))
-        assertEquals(null, GateFeed.customMirror("https://8.8.8.8/unrelated"))
-    }
 
     @Test fun discoveryNormalizesOfficialLocalizedLinksAndResolvesPublicHostnameAddresses() {
         val source = """
