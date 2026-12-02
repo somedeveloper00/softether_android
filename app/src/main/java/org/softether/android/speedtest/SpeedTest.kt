@@ -16,6 +16,14 @@ import kotlinx.coroutines.withTimeout
 
 internal enum class SpeedTestStage { LATENCY, DOWNLOAD, UPLOAD }
 
+internal data class SpeedTestProgress(
+    val stage: SpeedTestStage = SpeedTestStage.LATENCY,
+    val latencyMs: Double? = null,
+    val jitterMs: Double? = null,
+    val downloadMbps: Double? = null,
+    val uploadMbps: Double? = null,
+)
+
 internal data class SpeedTestResult(
     val latencyMs: Double,
     val jitterMs: Double,
@@ -23,8 +31,11 @@ internal data class SpeedTestResult(
     val uploadMbps: Double,
 )
 
-internal class SpeedTest(private val openConnection: (URL) -> HttpURLConnection) {
-    constructor(network: Network) : this({ url ->
+internal class SpeedTest(
+    private val nanoTime: () -> Long = System::nanoTime,
+    private val openConnection: (URL) -> HttpURLConnection,
+) {
+    constructor(network: Network) : this(openConnection = { url ->
         network.openConnection(url, Proxy.NO_PROXY) as HttpURLConnection
     })
 
@@ -37,34 +48,48 @@ internal class SpeedTest(private val openConnection: (URL) -> HttpURLConnection)
         private val uploadSizes = intArrayOf(100_000, 500_000, 2_500_000, 12_500_000)
     }
 
-    suspend fun run(onStage: (SpeedTestStage) -> Unit): SpeedTestResult = withTimeout(60_000) {
-        onStage(SpeedTestStage.LATENCY)
+    suspend fun run(onProgress: (SpeedTestProgress) -> Unit): SpeedTestResult = withTimeout(60_000) {
+        var progress = SpeedTestProgress()
+        onProgress(progress)
         // Warm up DNS and TLS before sampling idle HTTP round trips.
         request(SpeedTestStage.LATENCY, 0)
-        val samples = List(8) { request(SpeedTestStage.LATENCY, 0) / 1_000_000.0 }
-        val sorted = samples.sorted()
-        val latency = (sorted[3] + sorted[4]) / 2
-        val jitter = samples.zipWithNext { first, second -> abs(second - first) }.average()
+        val samples = mutableListOf<Double>()
+        repeat(8) {
+            samples += request(SpeedTestStage.LATENCY, 0) / 1_000_000.0
+            val sorted = samples.sorted()
+            val median = (sorted[(sorted.size - 1) / 2] + sorted[sorted.size / 2]) / 2
+            val jitter = if (samples.size > 1) {
+                samples.zipWithNext { first, second -> abs(second - first) }.average()
+            } else null
+            progress = progress.copy(latencyMs = median, jitterMs = jitter)
+            onProgress(progress)
+        }
 
-        onStage(SpeedTestStage.DOWNLOAD)
-        val download = throughput(SpeedTestStage.DOWNLOAD, downloadSizes)
-        onStage(SpeedTestStage.UPLOAD)
-        val upload = throughput(SpeedTestStage.UPLOAD, uploadSizes)
-        SpeedTestResult(latency, jitter, download, upload)
+        progress = progress.copy(stage = SpeedTestStage.DOWNLOAD)
+        onProgress(progress)
+        val download = throughput(SpeedTestStage.DOWNLOAD, downloadSizes) { rate ->
+            onProgress(progress.copy(downloadMbps = rate))
+        }
+        progress = progress.copy(stage = SpeedTestStage.UPLOAD, downloadMbps = download)
+        onProgress(progress)
+        val upload = throughput(SpeedTestStage.UPLOAD, uploadSizes) { rate ->
+            onProgress(progress.copy(uploadMbps = rate))
+        }
+        SpeedTestResult(requireNotNull(progress.latencyMs), requireNotNull(progress.jitterMs), download, upload)
     }
 
-    private suspend fun throughput(stage: SpeedTestStage, sizes: IntArray): Double {
+    private suspend fun throughput(stage: SpeedTestStage, sizes: IntArray, onRate: (Double) -> Unit): Double {
         for (bytes in sizes) {
-            val elapsedNanos = request(stage, bytes)
+            val elapsedNanos = request(stage, bytes, onRate)
+            val rate = bytes * 8_000.0 / elapsedNanos
+            onRate(rate)
             // Stop ramping once a sample is long enough to measure a sustained rate.
-            if (elapsedNanos >= 1_000_000_000L || bytes == sizes.last()) {
-                return bytes * 8_000.0 / elapsedNanos
-            }
+            if (elapsedNanos >= 1_000_000_000L || bytes == sizes.last()) return rate
         }
         error("A throughput test requires at least one sample size.")
     }
 
-    private suspend fun request(stage: SpeedTestStage, bytes: Int): Long =
+    private suspend fun request(stage: SpeedTestStage, bytes: Int, onRate: ((Double) -> Unit)? = null): Long =
         suspendCancellableCoroutine { continuation ->
             val upload = stage == SpeedTestStage.UPLOAD
             val path = if (upload) "__up" else "__down"
@@ -94,7 +119,15 @@ internal class SpeedTest(private val openConnection: (URL) -> HttpURLConnection)
                         connection.setRequestProperty("Content-Type", "application/octet-stream")
                     }
 
-                    val started = System.nanoTime()
+                    val started = nanoTime()
+                    var lastUpdate = started
+                    fun report(transferred: Int) {
+                        val now = nanoTime()
+                        if (now - lastUpdate >= 200_000_000L && continuation.isActive) {
+                            onRate?.invoke(transferred * 8_000.0 / (now - started))
+                            lastUpdate = now
+                        }
+                    }
                     if (upload) {
                         connection.outputStream.use { output ->
                             var remaining = bytes
@@ -102,6 +135,7 @@ internal class SpeedTest(private val openConnection: (URL) -> HttpURLConnection)
                                 val count = minOf(remaining, buffer.size)
                                 output.write(buffer, 0, count)
                                 remaining -= count
+                                report(bytes - remaining)
                             }
                         }
                     }
@@ -117,11 +151,12 @@ internal class SpeedTest(private val openConnection: (URL) -> HttpURLConnection)
                                 if (count == -1) break
                                 received += count
                                 if (received > bytes) break
+                                report(received)
                             }
                             if (received != bytes) throw IOException("Unexpected speed test payload length")
                         }
                     }
-                    (System.nanoTime() - started).coerceAtLeast(1)
+                    (nanoTime() - started).coerceAtLeast(1)
                 } catch (failure: Exception) {
                     continuation.resumeWithException(failure)
                     return@Runnable

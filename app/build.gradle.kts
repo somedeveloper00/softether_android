@@ -33,8 +33,8 @@ android {
         applicationId = "com.saeedbarari.softethergate"
         minSdk = 29
         targetSdk = 35
-        versionCode = 16
-        versionName = "0.1.15"
+        versionCode = 17
+        versionName = "0.1.16"
         buildConfigField("String", "GIT_COMMIT", "\"" + buildCommit.orEmpty() + "\"")
         buildConfigField("boolean", "GIT_DIRTY", hasLocalChanges.toString())
         buildConfigField("boolean", "COMPACT_NATIVE", "false")

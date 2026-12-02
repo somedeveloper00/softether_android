@@ -18,7 +18,7 @@ import org.softether.android.VpnEngine
 
 internal sealed interface SpeedTestStatus {
     data object Ready : SpeedTestStatus
-    data class Running(val stage: SpeedTestStage) : SpeedTestStatus
+    data class Running(val progress: SpeedTestProgress) : SpeedTestStatus
     data class Finished(val result: SpeedTestResult) : SpeedTestStatus
     data class Message(val label: Int) : SpeedTestStatus
 }
@@ -44,11 +44,15 @@ internal class SpeedTestController(
             return
         }
 
-        mutableStatus.value = SpeedTestStatus.Running(SpeedTestStage.LATENCY)
+        mutableStatus.value = SpeedTestStatus.Running(SpeedTestProgress())
         job = scope.launch {
             mutableStatus.value = try {
-                SpeedTestStatus.Finished(SpeedTest(network).run { stage ->
-                    mutableStatus.value = SpeedTestStatus.Running(stage)
+                SpeedTestStatus.Finished(SpeedTest(network).run { progress ->
+                    launch {
+                        if (mutableStatus.value is SpeedTestStatus.Running) {
+                            mutableStatus.value = SpeedTestStatus.Running(progress)
+                        }
+                    }
                 })
             } catch (_: TimeoutCancellationException) {
                 SpeedTestStatus.Message(R.string.speed_test_timeout)

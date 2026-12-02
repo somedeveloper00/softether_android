@@ -1,5 +1,7 @@
 package org.softether.android.speedtest
 
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.util.concurrent.CountDownLatch
@@ -14,6 +16,34 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SpeedTestTest {
+    @Test
+    fun publishesMeasurementsDuringEachStage() = runBlocking {
+        var now = 0L
+        val test = SpeedTest(nanoTime = { now += 250_000_000L; now }) { url ->
+            object : HttpURLConnection(url) {
+                override fun connect() = Unit
+                override fun usingProxy() = false
+                override fun disconnect() = Unit
+                override fun getResponseCode() = HTTP_OK
+                override fun getInputStream() = ByteArrayInputStream(ByteArray(url.query.substringAfter('=').toInt()))
+                override fun getOutputStream() = ByteArrayOutputStream()
+            }
+        }
+        val updates = mutableListOf<SpeedTestProgress>()
+        val result = test.run { updates.add(it) }
+        val latency = updates.filter { it.stage == SpeedTestStage.LATENCY && it.latencyMs != null }
+        assertEquals(8, latency.size)
+        assertEquals(null, latency.first().jitterMs)
+        assertEquals(result.jitterMs, latency.last().jitterMs)
+        val download = updates.filter { it.stage == SpeedTestStage.DOWNLOAD && it.downloadMbps != null }
+        assertTrue(download.size > 1)
+        assertTrue(download.all { it.latencyMs == result.latencyMs })
+        val upload = updates.filter { it.stage == SpeedTestStage.UPLOAD && it.uploadMbps != null }
+        assertTrue(upload.size > 1)
+        assertTrue(upload.all { it.downloadMbps == result.downloadMbps })
+        assertEquals(result.uploadMbps, upload.last().uploadMbps)
+    }
+
     @Test
     fun cancellationDisconnectsAnInFlightRequest() = runBlocking {
         val started = CountDownLatch(1)

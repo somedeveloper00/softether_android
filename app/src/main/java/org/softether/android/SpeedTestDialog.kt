@@ -29,7 +29,6 @@ import java.text.NumberFormat
 import kotlinx.coroutines.flow.first
 import org.softether.android.speedtest.SpeedTest
 import org.softether.android.speedtest.SpeedTestController
-import org.softether.android.speedtest.SpeedTestResult
 import org.softether.android.speedtest.SpeedTestStage
 import org.softether.android.speedtest.SpeedTestStatus
 
@@ -65,14 +64,15 @@ private fun SpeedTestDialog(onDismiss: () -> Unit) {
                 when (val current = status) {
                     SpeedTestStatus.Ready -> Text(stringResource(R.string.speed_test_description, SpeedTest.MAX_PAYLOAD_MB))
                     is SpeedTestStatus.Running -> {
-                        Text(stringResource(when (current.stage) {
+                        Text(stringResource(when (current.progress.stage) {
                             SpeedTestStage.LATENCY -> R.string.speed_test_testing_latency
                             SpeedTestStage.DOWNLOAD -> R.string.speed_test_testing_download
                             SpeedTestStage.UPLOAD -> R.string.speed_test_testing_upload
                         }))
                         LinearProgressIndicator(Modifier.fillMaxWidth())
+                        with(current.progress) { SpeedTestResults(downloadMbps, uploadMbps, latencyMs, jitterMs) }
                     }
-                    is SpeedTestStatus.Finished -> SpeedTestResults(current.result)
+                    is SpeedTestStatus.Finished -> with(current.result) { SpeedTestResults(downloadMbps, uploadMbps, latencyMs, jitterMs) }
                     is SpeedTestStatus.Message -> Text(stringResource(current.label))
                 }
             }
@@ -95,11 +95,11 @@ private fun SpeedTestDialog(onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun SpeedTestResults(result: SpeedTestResult) {
+private fun SpeedTestResults(downloadMbps: Double?, uploadMbps: Double?, latencyMs: Double?, jitterMs: Double?) {
     val locale = LocalConfiguration.current.locales[0]
     val format = remember(locale) { NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 1 } }
-    Text(stringResource(R.string.speed_test_download_result, format.format(result.downloadMbps)))
-    Text(stringResource(R.string.speed_test_upload_result, format.format(result.uploadMbps)))
-    Text(stringResource(R.string.speed_test_latency_result, format.format(result.latencyMs)))
-    Text(stringResource(R.string.speed_test_jitter_result, format.format(result.jitterMs)))
+    if (downloadMbps != null) Text(stringResource(R.string.speed_test_download_result, format.format(downloadMbps)))
+    if (uploadMbps != null) Text(stringResource(R.string.speed_test_upload_result, format.format(uploadMbps)))
+    if (latencyMs != null) Text(stringResource(R.string.speed_test_latency_result, format.format(latencyMs)))
+    if (jitterMs != null) Text(stringResource(R.string.speed_test_jitter_result, format.format(jitterMs)))
 }
