@@ -10,7 +10,7 @@ This project brings the SoftEther VPN Gate project to Android for free. The proj
 * Automatic directory fallback uses an encrypted bundle of backup mirrors.
 * Kill Switch (instructions)
 * Android Widgets
-* Supports русский, فارسی, 日本語 and English langauges
+* Supports English, 日本語, فارسی, русский, 简体中文, and 繁體中文
 * Minimal size (<5MB)
 * Pinging servers
 * In-app speed-test

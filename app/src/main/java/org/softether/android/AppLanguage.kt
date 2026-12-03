@@ -11,7 +11,9 @@ internal enum class AppLanguage(val tag: String, val selfName: String) {
     ENGLISH("en", "English"),
     JAPANESE("ja", "日本語"),
     PERSIAN("fa", "فارسی"),
-    RUSSIAN("ru", "Русский");
+    RUSSIAN("ru", "Русский"),
+    CHINESE_SIMPLIFIED("zh-Hans", "简体中文"),
+    CHINESE_TRADITIONAL("zh-Hant", "繁體中文");
 
     fun save(context: Context) {
         context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
