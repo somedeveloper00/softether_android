@@ -17,6 +17,8 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
+import java.io.IOException
+import java.nio.channels.DatagramChannel
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -180,7 +182,6 @@ class VpnEngine : VpnService() {
             }
             registered = true
             SeNative.prepareAndInit(this)
-            val config = configuration(ip, transport, tcp, udp)
             var retries = 0
             var retryAt = 0L
             while (!stopped) {
@@ -194,42 +195,45 @@ class VpnEngine : VpnService() {
                     if (networks.boundNetworkForProcess != network && !networks.bindProcessToNetwork(network)) {
                         throw ConnectionInterrupted("The network changed.", networkChanged = true)
                     }
-                    val handle = SeNative.nativeConnect(config, false)
-                    check(handle != 0L) { "Could not start the SoftEther session." }
-                    try {
-                        if (!awaitConfiguration(underlying, network, handle)) return
-                        verifyRelay(ip, handle)
-                        if (stopped) return
-                        checkNetwork(underlying, network)
-                        val info = SeNative.nativeGetIPv4Info(handle)
-                        check(info != null && info.size >= 5 && info[0].isNotBlank()) {
-                            "The relay did not provide an IPv4 address."
-                        }
-                        val replacement = createTunnel(label, info, network)
-                        val previous = tunnel
-                        tunnel = replacement
-                        previous?.close()
-                        if (stopped) return
-                        SeNative.nativeSetTunFd(handle, replacement.fd)
-                        connectedAt = SystemClock.elapsedRealtime()
-                        publishPhase(label, TunnelPhase.CONNECTED)
-                        val lookup = CoroutineScope(Dispatchers.IO).launch {
-                            val address = fetchPublicIp(networks, info[0]) ?: return@launch
-                            withContext(Dispatchers.Main) {
-                                if (!stopped && underlying.get() == network) {
-                                    val message = AppLanguage.localized(this@VpnEngine)
-                                        .getString(R.string.public_ip_address, address)
-                                    Toast.makeText(this@VpnEngine, message, Toast.LENGTH_LONG).show()
+                    withDialEndpoint(ip, transport, udp, network, underlying) { host, port, bridge ->
+                        val config = configuration(host, transport, tcp, port)
+                        val handle = SeNative.nativeConnect(config, false)
+                        check(handle != 0L) { "Could not start the SoftEther session." }
+                        try {
+                            if (!awaitConfiguration(underlying, network, handle, transport, bridge)) return
+                            verifyRelay(ip, handle)
+                            if (stopped) return
+                            checkNetwork(underlying, network)
+                            val info = SeNative.nativeGetIPv4Info(handle)
+                            check(info != null && info.size >= 5 && info[0].isNotBlank()) {
+                                "The relay did not provide an IPv4 address."
+                            }
+                            val replacement = createTunnel(label, info, network)
+                            val previous = tunnel
+                            tunnel = replacement
+                            previous?.close()
+                            if (stopped) return
+                            SeNative.nativeSetTunFd(handle, replacement.fd)
+                            connectedAt = SystemClock.elapsedRealtime()
+                            publishPhase(label, TunnelPhase.CONNECTED)
+                            val lookup = CoroutineScope(Dispatchers.IO).launch {
+                                val address = fetchPublicIp(networks, info[0]) ?: return@launch
+                                withContext(Dispatchers.Main) {
+                                    if (!stopped && underlying.get() == network) {
+                                        val message = AppLanguage.localized(this@VpnEngine)
+                                            .getString(R.string.public_ip_address, address)
+                                        Toast.makeText(this@VpnEngine, message, Toast.LENGTH_LONG).show()
+                                    }
                                 }
                             }
-                        }
-                        try {
-                            monitorConnection(underlying, network, handle)
+                            try {
+                                monitorConnection(underlying, network, handle, bridge)
+                            } finally {
+                                lookup.cancel()
+                            }
                         } finally {
-                            lookup.cancel()
+                            SeNative.nativeDisconnect(handle)
                         }
-                    } finally {
-                        SeNative.nativeDisconnect(handle)
                     }
                 } catch (failure: ConnectionInterrupted) {
                     if (stopped) return
@@ -312,23 +316,68 @@ class VpnEngine : VpnService() {
         return null
     }
 
-    private fun awaitConfiguration(underlying: AtomicReference<Network?>, network: Network, handle: Long): Boolean {
+    private inline fun withDialEndpoint(
+        ip: String, transport: Transport, udp: Int, network: Network,
+        underlying: AtomicReference<Network?>,
+        connect: (String, Int, NatUdpBridge?) -> Unit,
+    ) {
+        if (transport == Transport.TCP || udp > 0) {
+            connect(ip, udp, null)
+            return
+        }
+        try {
+            DatagramChannel.open().use { channel ->
+                network.bindSocket(channel.socket())
+                channel.bind(null)
+                val endpoint = NatTraversal.discover(
+                    channel.socket(), InetAddresses.parseNumericAddress(ip), 10_000,
+                    checkActive = {
+                        if (stopped) throw ConnectionInterrupted("The VPN connection was cancelled.")
+                        checkNetwork(underlying, network)
+                    },
+                )
+                checkNetwork(underlying, network)
+                if (stopped) return
+                NatUdpBridge(channel, endpoint).use { connect(NatUdpBridge.LOOPBACK, it.localPort, it) }
+            }
+        } catch (failure: IOException) {
+            checkNetwork(underlying, network)
+            val message = if (failure is NatTraversal.Failure) failure.message.orEmpty()
+                else "Could not communicate with the relay over SoftEther UDP."
+            throw ConnectionInterrupted(message)
+        }
+    }
+
+    private fun awaitConfiguration(
+        underlying: AtomicReference<Network?>, network: Network, handle: Long,
+        transport: Transport, bridge: NatUdpBridge?,
+    ): Boolean {
         val deadline = SystemClock.elapsedRealtime() + 40_000L
+        val fallback = if (transport == Transport.UDP) "The relay did not establish a SoftEther UDP session."
+            else "Relay connection failed."
         while (!stopped) {
             checkNetwork(underlying, network)
-            if (connectionStatus(handle, "Relay connection failed.") == SeNative.STATUS_CONFIG_OK) return true
+            checkUdpBridge(bridge)
+            if (connectionStatus(handle, fallback, transport) == SeNative.STATUS_CONFIG_OK) return true
             if (SystemClock.elapsedRealtime() >= deadline) throw ConnectionInterrupted("Relay connection timed out.")
             wakeups.poll(200, TimeUnit.MILLISECONDS)
         }
         return false
     }
 
-    private fun monitorConnection(underlying: AtomicReference<Network?>, network: Network, handle: Long) {
+    private fun monitorConnection(
+        underlying: AtomicReference<Network?>, network: Network, handle: Long, bridge: NatUdpBridge?,
+    ) {
         while (!stopped) {
             checkNetwork(underlying, network)
+            checkUdpBridge(bridge)
             connectionStatus(handle, "The relay disconnected.")
             wakeups.poll(1, TimeUnit.SECONDS)
         }
+    }
+
+    private fun checkUdpBridge(bridge: NatUdpBridge?) {
+        if (bridge?.failure != null) throw ConnectionInterrupted("The SoftEther UDP socket stopped responding.")
     }
 
     private fun checkNetwork(underlying: AtomicReference<Network?>, expected: Network) {
@@ -337,10 +386,10 @@ class VpnEngine : VpnService() {
         }
     }
 
-    private fun connectionStatus(handle: Long, fallback: String): Int {
+    private fun connectionStatus(handle: Long, fallback: String, transport: Transport? = null): Int {
         val current = SeNative.nativeGetStatus(handle)
         if (current == SeNative.STATUS_DISCONNECTED || current == SeNative.STATUS_CONFIG_ERROR) {
-            throw ConnectionInterrupted(status(handle, fallback))
+            throw ConnectionInterrupted(status(handle, fallback, transport))
         }
         return current
     }
@@ -371,12 +420,13 @@ class VpnEngine : VpnService() {
             .establish() ?: error("Android could not create the VPN interface.")
     }
 
-    private fun status(handle: Long, fallback: String): String {
+    private fun status(handle: Long, fallback: String, transport: Transport?): String {
         val message = SeNative.nativeGetStatusText(handle)
         if (message.startsWith("No DHCP server responded", ignoreCase = true)) {
             return "The relay did not assign an IP address. Try another relay or transport."
         }
         // The English SoftEther error catalog appends the native error code.
+        if (transport == Transport.UDP && message.trimEnd().endsWith("(1)")) return fallback
         if (message.trimEnd().endsWith("(13)")) {
             return "The relay stopped responding. Select it to retry, or choose another relay."
         }
@@ -406,12 +456,8 @@ class VpnEngine : VpnService() {
             val key = "$account/$path"
             triples[key] = listOf(key, type, value.toString())
         }
-        val suffix = when {
-            transport == Transport.TCP -> "/tcp"
-            udp == 0 -> "/udp" // Upstream forces R-UDP via NAT traversal for a non-TCP hint.
-            else -> ""
-        }
-        set("ClientOption/Hostname", "string", ip + suffix)
+        val hostname = if (transport == Transport.TCP) "$ip/tcp" else ip
+        set("ClientOption/Hostname", "string", hostname)
         set("ClientOption/Port", "uint", if (tcp > 0) tcp else 443)
         set("ClientOption/PortUDP", "uint", if (transport == Transport.UDP) udp else 0)
         set("ClientOption/HubName", "string", "VPNGATE")
