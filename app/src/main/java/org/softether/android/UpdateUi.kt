@@ -6,7 +6,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,15 +36,7 @@ internal fun UpdatePrompt(state: UpdateState, download: () -> Unit, open: () -> 
                 Text(stringResource(R.string.update_version_range, BuildConfig.VERSION_NAME, release.version))
                 if (state.phase != UpdatePhase.AVAILABLE) Text(updateMessage(state))
                 if (state.phase == UpdatePhase.DOWNLOADING) LinearProgressIndicator()
-                for (notes in release.changelog) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            stringResource(R.string.update_installed_version, notes.version),
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        Text(notes.text.ifBlank { stringResource(R.string.update_no_notes) })
-                    }
-                }
+                Text(release.changelog?.takeIf { it.isNotBlank() } ?: stringResource(R.string.update_no_notes))
             }
         },
         confirmButton = {

@@ -42,11 +42,9 @@ internal class UpdateModel(application: Application) : AndroidViewModel(applicat
         mutableState.value = UpdateState(UpdatePhase.CHECKING)
         viewModelScope.launch {
             try {
-                val release = withContext(Dispatchers.IO) { updates.check() }
-                mutableState.value = if (release == null) {
-                    UpdateState(UpdatePhase.CURRENT)
-                } else {
-                    val apk = previous.apk?.takeIf { previous.release?.asset == release.asset && it.isFile }
+                mutableState.value = withContext(Dispatchers.IO) {
+                    val release = updates.check() ?: return@withContext UpdateState(UpdatePhase.CURRENT)
+                    val apk = updates.cachedApk(release)
                     UpdateState(
                         if (apk == null) UpdatePhase.AVAILABLE else UpdatePhase.READY,
                         release,

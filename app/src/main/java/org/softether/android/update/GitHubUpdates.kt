@@ -3,6 +3,7 @@ package org.softether.android.update
 import android.content.Context
 import android.content.pm.PackageManager
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import org.softether.android.BuildConfig
 import java.io.ByteArrayOutputStream
@@ -14,60 +15,87 @@ import java.net.URI
 import javax.net.ssl.HttpsURLConnection
 
 private const val REPOSITORY = "somedeveloper00/softether_android"
-private const val RELEASES = "https://api.github.com/repos/$REPOSITORY/releases?per_page=100"
+private const val REPOSITORY_API = "https://api.github.com/repos/$REPOSITORY"
+private const val PAGE_SIZE = 100
 private const val MAX_APK_BYTES = 5_000_000L
-private val tagPattern = Regex("""v(\d+\.\d+\.\d+)(?:-([0-9a-f]{12,64}))?""")
+private val tagPattern = Regex("""v(\d+\.\d+\.\d+)-([0-9a-f]{12,64})""")
+private val commitPattern = Regex("[0-9a-f]{12,64}")
 private val assetHosts = setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")
 private val redirectCodes = setOf(301, 302, 303, 307, 308)
-
-internal data class ReleaseNotes(val version: String, val text: String)
 
 internal data class AppRelease(
     val version: String,
     val asset: ApkAsset,
-    val changelog: List<ReleaseNotes>,
+    val changelog: String?,
 )
 
 internal data class ApkAsset(val name: String, val url: String, val size: Long)
 
-private data class PublishedRelease(val version: String, val notes: String, val asset: ApkAsset?)
-
 internal class GitHubUpdates(private val context: Context) {
     private val downloadDirectory = File(context.cacheDir, "app-update")
+
     fun check(): AppRelease? {
-        val installed = versionParts(BuildConfig.VERSION_NAME)
-        val newer = mutableListOf<PublishedRelease>()
+        var newestVersion = BuildConfig.VERSION_NAME
+        var newestParts = versionParts(newestVersion)
+        var newestCommit = ""
+        var newestAsset: ApkAsset? = null
         var page = 1
         do {
-            val releases = request(URI("$RELEASES&page=$page"), setOf("api.github.com"), "application/vnd.github+json") { input ->
-                val response = ByteArrayOutputStream()
-                input.copyBounded(response, 8_000_000)
-                JSONArray(response.toString(Charsets.UTF_8.name()))
-            }
+            val releases = JSONArray(readGitHubPage("releases", page))
             for (index in 0 until releases.length()) {
                 val release = releases.getJSONObject(index)
                 if (release.getBoolean("draft") || release.getBoolean("prerelease")) continue
                 val tag = release.getString("tag_name")
                 val (version, commit) = tagPattern.matchEntire(tag)?.destructured ?: continue
-                if (compareVersions(versionParts(version), installed) <= 0) continue
-                val asset = if (commit.isEmpty()) null else findApk(release, tag, version, commit)
-                val notes = if (release.isNull("body")) "" else plainReleaseNotes(release.getString("body"))
-                newer += PublishedRelease(version, notes, asset)
+                val parts = versionParts(version)
+                if (compareVersions(parts, newestParts) <= 0) continue
+                val asset = findApk(release, tag, version, commit) ?: continue
+                newestVersion = version
+                newestParts = parts
+                newestCommit = commit
+                newestAsset = asset
             }
             page++
-        } while (releases.length() == 100)
+        } while (releases.length() == PAGE_SIZE)
 
-        val ordered = newer.sortedWith { left, right ->
-            compareVersions(versionParts(right.version), versionParts(left.version))
+        val asset = newestAsset ?: return null
+        val changelog = try {
+            changelog(BuildConfig.GIT_COMMIT, newestCommit)
+        } catch (_: IOException) {
+            null
+        } catch (_: JSONException) {
+            null
         }
-        val latest = ordered.firstOrNull { it.asset != null } ?: return null
-        val changelog = ordered
-            .dropWhile { it.version != latest.version }
-            .groupBy { it.version }
-            .map { (version, entries) ->
-                ReleaseNotes(version, entries.firstOrNull { it.notes.isNotBlank() }?.notes.orEmpty())
+        return AppRelease(newestVersion, asset, changelog)
+    }
+
+    private fun changelog(installedCommit: String, releaseCommit: String): String? {
+        if (!commitPattern.matches(installedCommit)) return null
+        val subjects = mutableListOf<String>()
+        var page = 1
+        do {
+            val comparison = JSONObject(readGitHubPage("compare/$installedCommit...$releaseCommit", page))
+            val commits = comparison.getJSONArray("commits")
+            val total = comparison.getInt("total_commits")
+            for (index in 0 until commits.length()) {
+                val message = commits.getJSONObject(index).getJSONObject("commit").getString("message")
+                subjects += message.lineSequence().first().trim()
             }
-        return AppRelease(latest.version, checkNotNull(latest.asset), changelog)
+            if (subjects.size == total) {
+                return subjects.asReversed().filter { it.isNotEmpty() }.joinToString("\n") { "• $it" }
+            }
+            if (commits.length() == 0 || subjects.size > total) throw IOException("Incomplete changelog")
+            page++
+        } while (true)
+    }
+
+    private fun readGitHubPage(path: String, page: Int): String {
+        val uri = URI("$REPOSITORY_API/$path?per_page=$PAGE_SIZE&page=$page")
+        return request(uri, setOf("api.github.com"), "application/vnd.github+json") { input ->
+            val response = ByteArrayOutputStream()
+            input.copyBounded(response, 8_000_000)
+            response.toString(Charsets.UTF_8.name())
+        }
     }
 
     private fun findApk(release: JSONObject, tag: String, version: String, commit: String): ApkAsset? {
@@ -84,7 +112,19 @@ internal class GitHubUpdates(private val context: Context) {
         return null
     }
 
+    fun cachedApk(release: AppRelease): File? {
+        val apk = File(downloadDirectory, release.asset.name)
+        if (!apk.isFile || apk.length() != release.asset.size) return null
+        return try {
+            verify(apk, release.version)
+            apk
+        } catch (_: IOException) {
+            null
+        }
+    }
+
     fun download(release: AppRelease): File {
+        cachedApk(release)?.let { return it }
         val (name, url, size) = release.asset
         val apk = File(downloadDirectory, name)
         downloadDirectory.mkdirs()
@@ -106,9 +146,10 @@ internal class GitHubUpdates(private val context: Context) {
     @Suppress("DEPRECATION") // The flags overloads are available back to the minimum SDK.
     private fun verify(file: File, version: String) {
         val manager = context.packageManager
-        val flags = PackageManager.GET_SIGNING_CERTIFICATES
-        val installed = manager.getPackageInfo(context.packageName, flags)
-        val downloaded = manager.getPackageArchiveInfo(file.path, flags)
+        val installed = manager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+        // Some Android builds collect archive certificates only when GET_SIGNATURES is also set.
+        val archiveFlags = PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
+        val downloaded = manager.getPackageArchiveInfo(file.path, archiveFlags)
             ?: throw IOException("Invalid APK")
         val installedSigners = installed.signingInfo?.apkContentsSigners?.toSet().orEmpty()
         val downloadedSigners = downloaded.signingInfo?.apkContentsSigners?.toSet().orEmpty()
@@ -155,17 +196,6 @@ internal class GitHubUpdates(private val context: Context) {
         }
     }
 }
-
-private val compareLink = Regex("""\[Compare with v[^]]+]\(https://github\.com/[^)]+\)""")
-private val commitSuffix = Regex(""" \([a-f0-9]{7,64}\)$""")
-
-private fun plainReleaseNotes(body: String): String = body.lineSequence()
-    .map { it.trim() }
-    .filterNot { it.equals("## Changelog", ignoreCase = true) || compareLink.matches(it) }
-    .joinToString("\n") { line ->
-        line.replace(commitSuffix, "").replace(Regex("""^[-*] """), "• ")
-    }
-    .trim()
 
 private fun versionParts(version: String) = version.split('.').map { it.toBigInteger() }
 
