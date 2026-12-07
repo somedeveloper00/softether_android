@@ -120,11 +120,7 @@
     <string name="update_version_range">Изменения с %1$s до %2$s</string>
     <string name="update_view_changes">Посмотреть обновление</string>
     <string name="update_no_notes">Примечания к выпуску отсутствуют.</string>
-    <string name="update_downloading">Скачивание обновления…</string>
-    <string name="update_ready">APK сохранён в папке «Загрузки».</string>
-    <string name="update_download_failed">Не удалось скачать, проверить или сохранить обновление. Повторите попытку.</string>
-    <string name="update_open_unavailable">Android не удалось открыть APK. Файл сохранён в папке «Загрузки».</string>
-    <string name="update_open_with">Открыть с помощью</string>
+    <string name="update_open_unavailable">Не удалось открыть ссылку для скачивания с GitHub.</string>
     <string name="phase_pausing">Приостановка</string>
     <string name="phase_paused">Приостановлено</string>
     <string name="pause_vpn">Приостановить</string>

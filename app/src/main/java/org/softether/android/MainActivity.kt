@@ -1,7 +1,6 @@
 package org.softether.android
 
 import android.content.ActivityNotFoundException
-import android.content.ClipData
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -74,14 +73,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 import org.softether.android.directory.Relay
 import org.softether.android.directory.RelayLatency
-import org.softether.android.update.APK_MIME_TYPE
 import org.softether.android.update.UpdateModel
 import java.text.DateFormat
 import java.util.Date
@@ -108,11 +105,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         @Suppress("DEPRECATION")
         pending = savedInstanceState?.getParcelable("pending")
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                updates.state.collect { if (it.openWhenReady) openUpdateFile() }
-            }
-        }
         setContent {
             val dark = isSystemInDarkTheme()
             val colors = when {
@@ -143,20 +135,16 @@ class MainActivity : ComponentActivity() {
                     AppPage.ABOUT -> AboutPage(updates.supported, update, updates::check, updates::showPrompt, back)
                 }
                 if (update.showPrompt) {
-                    UpdatePrompt(update, updates::download, ::openUpdateFile, updates::dismissPrompt)
+                    UpdatePrompt(update, ::openUpdateLink, updates::dismissPrompt)
                 }
             }
         }
     }
 
-    private fun openUpdateFile() {
-        val apk = updates.consumeOpenRequest() ?: return
-        val open = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(apk, APK_MIME_TYPE)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            .apply { clipData = ClipData.newRawUri("APK", apk) }
+    private fun openUpdateLink() {
+        val url = updates.state.value.release?.url ?: return
         try {
-            startActivity(Intent.createChooser(open, getString(R.string.update_open_with)))
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
             updates.dismissPrompt()
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(this, R.string.update_open_unavailable, Toast.LENGTH_LONG).show()

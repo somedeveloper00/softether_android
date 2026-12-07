@@ -1,17 +1,10 @@
 package org.softether.android.update
 
-import android.content.ContentValues
-import android.content.Context
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Environment
-import android.provider.MediaStore
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import org.softether.android.BuildConfig
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -22,28 +15,22 @@ private const val REPOSITORY = "somedeveloper00/softether_android"
 private const val REPOSITORY_API = "https://api.github.com/repos/$REPOSITORY"
 private const val PAGE_SIZE = 100
 private const val MAX_APK_BYTES = 5_000_000L
-internal const val APK_MIME_TYPE = "application/vnd.android.package-archive"
 private val tagPattern = Regex("""v(\d+\.\d+\.\d+)-([0-9a-f]{12,64})""")
 private val commitPattern = Regex("[0-9a-f]{12,64}")
-private val assetHosts = setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")
 private val redirectCodes = setOf(301, 302, 303, 307, 308)
 
 internal data class AppRelease(
     val version: String,
-    val asset: ApkAsset,
+    val url: String,
     val changelog: String?,
 )
 
-internal data class ApkAsset(val name: String, val url: String, val size: Long)
-
-internal class GitHubUpdates(private val context: Context) {
-    private val downloadDirectory = File(context.cacheDir, "app-update")
-
+internal class GitHubUpdates {
     fun check(): AppRelease? {
         var newestVersion = BuildConfig.VERSION_NAME
         var newestParts = versionParts(newestVersion)
         var newestCommit = ""
-        var newestAsset: ApkAsset? = null
+        var newestUrl: String? = null
         var page = 1
         do {
             val releases = JSONArray(readGitHubPage("releases", page))
@@ -54,16 +41,16 @@ internal class GitHubUpdates(private val context: Context) {
                 val (version, commit) = tagPattern.matchEntire(tag)?.destructured ?: continue
                 val parts = versionParts(version)
                 if (compareVersions(parts, newestParts) <= 0) continue
-                val asset = findApk(release, tag, version, commit) ?: continue
+                val url = findApkUrl(release, tag, version, commit) ?: continue
                 newestVersion = version
                 newestParts = parts
                 newestCommit = commit
-                newestAsset = asset
+                newestUrl = url
             }
             page++
         } while (releases.length() == PAGE_SIZE)
 
-        val asset = newestAsset ?: return null
+        val url = newestUrl ?: return null
         val changelog = try {
             changelog(BuildConfig.GIT_COMMIT, newestCommit)
         } catch (_: IOException) {
@@ -71,7 +58,7 @@ internal class GitHubUpdates(private val context: Context) {
         } catch (_: JSONException) {
             null
         }
-        return AppRelease(newestVersion, asset, changelog)
+        return AppRelease(newestVersion, url, changelog)
     }
 
     private fun changelog(installedCommit: String, releaseCommit: String): String? {
@@ -96,14 +83,14 @@ internal class GitHubUpdates(private val context: Context) {
 
     private fun readGitHubPage(path: String, page: Int): String {
         val uri = URI("$REPOSITORY_API/$path?per_page=$PAGE_SIZE&page=$page")
-        return request(uri, setOf("api.github.com"), "application/vnd.github+json") { input ->
+        return request(uri) { input ->
             val response = ByteArrayOutputStream()
             input.copyBounded(response, 8_000_000)
             response.toString(Charsets.UTF_8.name())
         }
     }
 
-    private fun findApk(release: JSONObject, tag: String, version: String, commit: String): ApkAsset? {
+    private fun findApkUrl(release: JSONObject, tag: String, version: String, commit: String): String? {
         val name = "SoftEther-VPN-Gate-$version-${commit.take(12)}-arm64-release.apk"
         val url = "https://github.com/$REPOSITORY/releases/download/$tag/$name"
         val assets = release.getJSONArray("assets")
@@ -112,106 +99,23 @@ internal class GitHubUpdates(private val context: Context) {
             val size = asset.optLong("size")
             if (asset.optString("name") == name && asset.optString("state") == "uploaded" &&
                 asset.optString("browser_download_url") == url && size in 1 until MAX_APK_BYTES
-            ) return ApkAsset(name, url, size)
+            ) return url
         }
         return null
     }
 
-    fun cachedApk(release: AppRelease): File? {
-        val apk = File(downloadDirectory, release.asset.name)
-        if (!apk.isFile || apk.length() != release.asset.size) return null
-        return try {
-            verify(apk, release.version)
-            apk
-        } catch (_: IOException) {
-            null
-        }
-    }
-
-    fun download(release: AppRelease): File {
-        cachedApk(release)?.let { return it }
-        val (name, url, size) = release.asset
-        val apk = File(downloadDirectory, name)
-        downloadDirectory.mkdirs()
-        val temporary = File.createTempFile("update-", ".apk", context.cacheDir)
-        try {
-            request(URI(url), assetHosts, "application/octet-stream") { input ->
-                temporary.outputStream().buffered().use { output ->
-                    if (input.copyBounded(output, size) != size) throw IOException("Incomplete APK")
-                }
-            }
-            verify(temporary, release.version)
-            if (!temporary.renameTo(apk)) throw IOException("Could not save verified APK")
-            return apk
-        } finally {
-            temporary.delete()
-        }
-    }
-
-    fun saveToDownloads(apk: File): Uri {
-        val resolver = context.contentResolver
-        val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, apk.name)
-            put(MediaStore.Downloads.MIME_TYPE, APK_MIME_TYPE)
-            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-            put(MediaStore.Downloads.IS_PENDING, 1)
-        }
-        val downloads = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        val destination = resolver.insert(downloads, values)
-            ?: throw IOException("Could not create an APK in Downloads")
-        try {
-            apk.inputStream().use { input ->
-                val output = resolver.openOutputStream(destination)
-                    ?: throw IOException("Could not open the APK in Downloads")
-                output.use { input.copyTo(it) }
-            }
-            val publish = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
-            if (resolver.update(destination, publish, null, null) != 1) {
-                throw IOException("Could not publish the APK in Downloads")
-            }
-            return destination
-        } catch (failure: Exception) {
-            runCatching { resolver.delete(destination, null, null) }
-            throw failure
-        }
-    }
-
-    fun hasSavedApk(uri: Uri, size: Long): Boolean = try {
-        context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize == size } == true
-    } catch (_: IOException) {
-        false
-    } catch (_: SecurityException) {
-        false
-    }
-
-    @Suppress("DEPRECATION") // The flags overloads are available back to the minimum SDK.
-    private fun verify(file: File, version: String) {
-        val manager = context.packageManager
-        val installed = manager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-        // Some Android builds collect archive certificates only when GET_SIGNATURES is also set.
-        val archiveFlags = PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
-        val downloaded = manager.getPackageArchiveInfo(file.path, archiveFlags)
-            ?: throw IOException("Invalid APK")
-        val installedSigners = installed.signingInfo?.apkContentsSigners?.toSet().orEmpty()
-        val downloadedSigners = downloaded.signingInfo?.apkContentsSigners?.toSet().orEmpty()
-        if (downloaded.packageName != context.packageName || downloaded.versionName != version ||
-            downloaded.longVersionCode <= installed.longVersionCode ||
-            installedSigners.isEmpty() || downloadedSigners != installedSigners
-        ) throw IOException("APK does not match the installed app")
-    }
-
-    private fun <T> request(uri: URI, hosts: Set<String>, accept: String, read: (InputStream) -> T): T {
+    private fun <T> request(uri: URI, read: (InputStream) -> T): T {
         var target = uri
         repeat(5) {
-            if (target.scheme != "https" || target.host !in hosts ||
+            if (target.scheme != "https" || target.host != "api.github.com" ||
                 target.userInfo != null || target.port != -1
-            ) throw IOException("Unexpected download URL")
+            ) throw IOException("Unexpected GitHub API URL")
             val connection = target.toURL().openConnection() as HttpsURLConnection
             try {
                 connection.instanceFollowRedirects = false
                 connection.connectTimeout = 10_000
                 connection.readTimeout = 15_000
-                connection.setRequestProperty("Accept", accept)
+                connection.setRequestProperty("Accept", "application/vnd.github+json")
                 connection.setRequestProperty("User-Agent", "SoftEther-VPN-Gate-Android")
                 val status = connection.responseCode
                 if (status == 200) return connection.inputStream.use(read)

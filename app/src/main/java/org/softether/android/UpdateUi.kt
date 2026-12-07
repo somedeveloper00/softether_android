@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,23 +24,20 @@ internal fun UpdateControls(state: UpdateState, check: () -> Unit, showUpdate: (
 }
 
 @Composable
-internal fun UpdatePrompt(state: UpdateState, download: () -> Unit, open: () -> Unit, dismiss: () -> Unit) {
+internal fun UpdatePrompt(state: UpdateState, open: () -> Unit, dismiss: () -> Unit) {
     val release = state.release ?: return
-    val ready = state.phase == UpdatePhase.READY
     AlertDialog(
         onDismissRequest = dismiss,
         title = { Text(stringResource(R.string.update_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.update_version_range, BuildConfig.VERSION_NAME, release.version))
-                if (state.phase != UpdatePhase.AVAILABLE) Text(updateMessage(state))
-                if (state.phase == UpdatePhase.DOWNLOADING) LinearProgressIndicator()
                 Text(release.changelog?.takeIf { it.isNotBlank() } ?: stringResource(R.string.update_no_notes))
             }
         },
         confirmButton = {
-            TextButton(onClick = if (ready) open else download, enabled = !state.busy) {
-                Text(stringResource(if (ready) R.string.update_open_with else R.string.update_download))
+            TextButton(onClick = open) {
+                Text(stringResource(R.string.update_download))
             }
         },
         dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.update_later)) } },
@@ -55,7 +51,4 @@ private fun updateMessage(state: UpdateState): String = when (state.phase) {
     UpdatePhase.CURRENT -> stringResource(R.string.update_current)
     UpdatePhase.AVAILABLE -> stringResource(R.string.update_available, checkNotNull(state.release).version)
     UpdatePhase.CHECK_FAILED -> stringResource(R.string.update_check_failed)
-    UpdatePhase.DOWNLOADING -> stringResource(R.string.update_downloading)
-    UpdatePhase.READY -> stringResource(R.string.update_ready)
-    UpdatePhase.DOWNLOAD_FAILED -> stringResource(R.string.update_download_failed)
 }

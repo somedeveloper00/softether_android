@@ -120,11 +120,7 @@
     <string name="update_version_range">Changes from %1$s to %2$s</string>
     <string name="update_view_changes">View update</string>
     <string name="update_no_notes">No release notes available.</string>
-    <string name="update_downloading">Downloading update…</string>
-    <string name="update_ready">APK saved to Downloads.</string>
-    <string name="update_download_failed">Could not download, verify, or save the update. Try again.</string>
-    <string name="update_open_unavailable">Android could not open the APK. It is saved in Downloads.</string>
-    <string name="update_open_with">Open with</string>
+    <string name="update_open_unavailable">Could not open the GitHub download link.</string>
     <string name="phase_pausing">Pausing</string>
     <string name="phase_paused">Paused</string>
     <string name="pause_vpn">Pause</string>
