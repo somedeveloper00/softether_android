@@ -69,11 +69,14 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
 import org.softether.android.directory.Relay
 import org.softether.android.directory.RelayLatency
 import org.softether.android.update.UpdateModel
@@ -102,6 +105,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         @Suppress("DEPRECATION")
         pending = savedInstanceState?.getParcelable("pending")
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                updates.state.collect { if (it.openWhenReady) openUpdateFile() }
+            }
+        }
         setContent {
             val dark = isSystemInDarkTheme()
             val colors = when {
@@ -124,22 +132,33 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     AppPage.CONFIG -> Config(back)
-                    AppPage.ABOUT -> AboutPage(updates.supported, update, updates::check, ::openUpdateLink, back)
+                    AppPage.ABOUT -> AboutPage(updates.supported, update, updates::check, updates::showPrompt, back)
                 }
                 if (update.showPrompt) {
-                    UpdatePrompt(update, ::openUpdateLink, updates::dismissPrompt)
+                    UpdatePrompt(update, updates::download, ::openUpdateFile, updates::dismissPrompt)
                 }
             }
         }
     }
 
-    private fun openUpdateLink() {
-        val url = updates.state.value.release?.url ?: return
+    private fun openUpdateFile() {
+        updates.consumeOpenRequest()
+        val apk = updates.state.value.apk
+        if (apk == null || !apk.isFile) {
+            updates.download()
+            return
+        }
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
+            val uri = FileProvider.getUriForFile(this, "$packageName.updates", apk)
+            val open = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(Intent.createChooser(open, getString(R.string.update_choose_installer)))
             updates.dismissPrompt()
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, R.string.update_link_unavailable, Toast.LENGTH_LONG).show()
+            Toast.makeText(this, R.string.update_install_unavailable, Toast.LENGTH_LONG).show()
+        } catch (_: SecurityException) {
+            Toast.makeText(this, R.string.update_install_unavailable, Toast.LENGTH_LONG).show()
         }
     }
 

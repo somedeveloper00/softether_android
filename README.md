@@ -22,8 +22,9 @@ This project brings the SoftEther VPN Gate project to Android for free. The proj
 
 ## Install and update
 
-1. Download the ARM64 APK from [GitHub Releases](https://github.com/somedeveloper00/softether_android/releases/latest). On startup, the ARM64 release checks for a newer version and offers to open its APK in your browser. You can also check from **More → About**.
-2. Open the downloaded APK and follow Android's installer prompts.
+1. For a first install, download the ARM64 APK from [GitHub Releases](https://github.com/somedeveloper00/softether_android/releases/latest), open it, and follow Android's installer prompts.
+2. The ARM64 release checks for updates on startup. You can also check from **More → About**. Review the changes since your installed version and tap **Download update**.
+3. When the download finishes, choose an installer and follow its prompts. If you close the chooser, reopen the update from **More → About** and tap **Open APK**.
 
 ## Build (instructions given by AI)
 Use JDK 21, Android SDK Platform 35, and Android Build Tools 35.0.0. Set

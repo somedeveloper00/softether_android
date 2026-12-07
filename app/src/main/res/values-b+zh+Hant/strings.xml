@@ -113,9 +113,17 @@
     <string name="update_check">檢查更新</string>
     <string name="update_checking">正在檢查 GitHub Releases…</string>
     <string name="update_current">你已安裝最新版本。</string>
-    <string name="update_available">GitHub 上已有版本 %1$s。</string>
+    <string name="update_available">版本 %1$s 已可使用。</string>
     <string name="update_download">下載更新</string>
     <string name="update_check_failed">無法檢查 GitHub Releases。請重試。</string>
     <string name="update_later">稍後</string>
-    <string name="update_link_unavailable">Android 無法開啟下載連結。</string>
+    <string name="update_version_range">從 %1$s 到 %2$s 的變更</string>
+    <string name="update_view_changes">查看更新</string>
+    <string name="update_no_notes">沒有版本說明。</string>
+    <string name="update_downloading">正在下載更新…</string>
+    <string name="update_ready">APK 已可開啟。</string>
+    <string name="update_download_failed">無法下載或驗證更新。請重試。</string>
+    <string name="update_choose_installer">選擇應用程式安裝程式</string>
+    <string name="update_install_unavailable">Android 無法開啟 APK。</string>
+    <string name="update_open_apk">開啟 APK</string>
 </resources>

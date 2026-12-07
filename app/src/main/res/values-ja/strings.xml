@@ -113,9 +113,17 @@
     <string name="update_check">更新を確認</string>
     <string name="update_checking">GitHub Releases を確認中…</string>
     <string name="update_current">利用可能な最新バージョンを使用しています。</string>
-    <string name="update_available">バージョン %1$s が GitHub で公開されています。</string>
+    <string name="update_available">バージョン %1$s を利用できます。</string>
     <string name="update_download">更新をダウンロード</string>
     <string name="update_check_failed">GitHub Releases を確認できませんでした。もう一度お試しください。</string>
     <string name="update_later">後で</string>
-    <string name="update_link_unavailable">Android でダウンロードリンクを開けませんでした。</string>
+    <string name="update_version_range">%1$s から %2$s までの変更</string>
+    <string name="update_view_changes">アップデートを表示</string>
+    <string name="update_no_notes">リリースノートはありません。</string>
+    <string name="update_downloading">アップデートをダウンロードしています…</string>
+    <string name="update_ready">APK を開けるようになりました。</string>
+    <string name="update_download_failed">アップデートをダウンロードまたは確認できませんでした。もう一度お試しください。</string>
+    <string name="update_choose_installer">アプリのインストーラを選択</string>
+    <string name="update_install_unavailable">Android で APK を開けませんでした。</string>
+    <string name="update_open_apk">APK を開く</string>
 </resources>

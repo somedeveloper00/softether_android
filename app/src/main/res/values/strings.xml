@@ -113,9 +113,17 @@
     <string name="update_check">Check for updates</string>
     <string name="update_checking">Checking GitHub Releases…</string>
     <string name="update_current">You have the latest available version.</string>
-    <string name="update_available">Version %1$s is available on GitHub.</string>
+    <string name="update_available">Version %1$s is available.</string>
     <string name="update_download">Download update</string>
     <string name="update_check_failed">Could not check GitHub Releases. Try again.</string>
     <string name="update_later">Later</string>
-    <string name="update_link_unavailable">Android could not open the download link.</string>
+    <string name="update_version_range">Changes from %1$s to %2$s</string>
+    <string name="update_view_changes">View update</string>
+    <string name="update_no_notes">No release notes available.</string>
+    <string name="update_downloading">Downloading update…</string>
+    <string name="update_ready">The APK is ready to open.</string>
+    <string name="update_download_failed">Could not download or verify the update. Try again.</string>
+    <string name="update_choose_installer">Choose an app installer</string>
+    <string name="update_install_unavailable">Android could not open the APK.</string>
+    <string name="update_open_apk">Open APK</string>
 </resources>

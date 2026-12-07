@@ -106,7 +106,7 @@ internal fun AboutPage(
     updatesSupported: Boolean,
     update: UpdateState,
     checkForUpdate: () -> Unit,
-    openUpdateLink: () -> Unit,
+    showUpdate: () -> Unit,
     back: () -> Unit,
 ) {
     var notice by rememberSaveable { mutableStateOf<BundledNotice?>(null) }
@@ -144,7 +144,7 @@ internal fun AboutPage(
         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
         Text(stringResource(R.string.update_installed_version, BuildConfig.VERSION_NAME))
         if (updatesSupported) {
-            UpdateControls(update, checkForUpdate, openUpdateLink)
+            UpdateControls(update, checkForUpdate, showUpdate)
         }
         Text(stringResource(R.string.written_by), style = MaterialTheme.typography.bodyLarge)
         Text(stringResource(R.string.about_vpngate_credit), style = MaterialTheme.typography.bodyMedium)

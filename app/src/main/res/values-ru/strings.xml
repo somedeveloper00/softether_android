@@ -113,9 +113,17 @@
     <string name="update_check">Проверить обновления</string>
     <string name="update_checking">Проверяем релизы GitHub…</string>
     <string name="update_current">У вас установлена последняя доступная версия.</string>
-    <string name="update_available">Версия %1$s доступна на GitHub.</string>
+    <string name="update_available">Доступна версия %1$s.</string>
     <string name="update_download">Скачать обновление</string>
     <string name="update_check_failed">Не удалось проверить релизы GitHub. Попробуйте ещё раз.</string>
     <string name="update_later">Позже</string>
-    <string name="update_link_unavailable">Android не удалось открыть ссылку для скачивания.</string>
+    <string name="update_version_range">Изменения с %1$s до %2$s</string>
+    <string name="update_view_changes">Посмотреть обновление</string>
+    <string name="update_no_notes">Примечания к выпуску отсутствуют.</string>
+    <string name="update_downloading">Скачивание обновления…</string>
+    <string name="update_ready">APK готов к открытию.</string>
+    <string name="update_download_failed">Не удалось скачать или проверить обновление. Повторите попытку.</string>
+    <string name="update_choose_installer">Выберите установщик приложений</string>
+    <string name="update_install_unavailable">Android не удалось открыть APK.</string>
+    <string name="update_open_apk">Открыть APK</string>
 </resources>

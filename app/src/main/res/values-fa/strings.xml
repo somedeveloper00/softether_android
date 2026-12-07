@@ -113,9 +113,17 @@
     <string name="update_check">بررسی به‌روزرسانی‌ها</string>
     <string name="update_checking">در حال بررسی نسخه‌های گیت‌هاب…</string>
     <string name="update_current">آخرین نسخهٔ موجود را دارید.</string>
-    <string name="update_available">نسخهٔ %1$s در گیت‌هاب موجود است.</string>
+    <string name="update_available">نسخهٔ %1$s موجود است.</string>
     <string name="update_download">دانلود به‌روزرسانی</string>
     <string name="update_check_failed">بررسی نسخه‌های گیت‌هاب انجام نشد. دوباره تلاش کنید.</string>
     <string name="update_later">بعداً</string>
-    <string name="update_link_unavailable">Android نتوانست پیوند دانلود را باز کند.</string>
+    <string name="update_version_range">تغییرات از %1$s تا %2$s</string>
+    <string name="update_view_changes">مشاهدهٔ به‌روزرسانی</string>
+    <string name="update_no_notes">یادداشت‌های انتشار موجود نیست.</string>
+    <string name="update_downloading">در حال دریافت به‌روزرسانی…</string>
+    <string name="update_ready">فایل APK آمادهٔ باز شدن است.</string>
+    <string name="update_download_failed">دریافت یا تأیید به‌روزرسانی ممکن نبود. دوباره امتحان کنید.</string>
+    <string name="update_choose_installer">یک نصب‌کنندهٔ برنامه انتخاب کنید</string>
+    <string name="update_install_unavailable">اندروید نتوانست فایل APK را باز کند.</string>
+    <string name="update_open_apk">باز کردن APK</string>
 </resources>
