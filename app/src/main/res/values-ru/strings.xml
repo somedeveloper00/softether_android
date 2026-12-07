@@ -126,4 +126,8 @@
     <string name="update_choose_installer">Выберите установщик приложений</string>
     <string name="update_install_unavailable">Android не удалось открыть APK.</string>
     <string name="update_open_apk">Открыть APK</string>
+    <string name="phase_pausing">Приостановка</string>
+    <string name="phase_paused">Приостановлено</string>
+    <string name="pause_vpn">Приостановить</string>
+    <string name="resume_vpn">Возобновить</string>
 </resources>

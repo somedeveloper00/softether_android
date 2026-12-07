@@ -10,6 +10,8 @@ internal val TunnelPhase.labelRes: Int
         TunnelPhase.CONNECTED -> R.string.phase_connected
         TunnelPhase.WAITING_FOR_NETWORK -> R.string.phase_waiting
         TunnelPhase.RECONNECTING -> R.string.phase_reconnecting
+        TunnelPhase.PAUSING -> R.string.phase_pausing
+        TunnelPhase.PAUSED -> R.string.phase_paused
         TunnelPhase.DISCONNECTING -> R.string.phase_disconnecting
     }
 

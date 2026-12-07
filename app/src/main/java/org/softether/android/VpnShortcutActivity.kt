@@ -12,14 +12,24 @@ class VpnShortcutActivity : ComponentActivity() {
     companion object {
         private const val CONNECT = "org.softether.android.shortcut.CONNECT"
         private const val DISCONNECT = "org.softether.android.shortcut.DISCONNECT"
+        private const val RESUME = "org.softether.android.shortcut.RESUME"
 
-        internal fun intent(context: Context, disconnect: Boolean) =
-            Intent(context, VpnShortcutActivity::class.java)
-                .setAction(if (disconnect) DISCONNECT else CONNECT)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        private fun intent(context: Context, action: String) =
+            Intent(context, VpnShortcutActivity::class.java).setAction(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-        internal fun pendingIntent(context: Context, disconnect: Boolean): PendingIntent =
-            PendingIntent.getActivity(context, 0, intent(context, disconnect), PendingIntent.FLAG_IMMUTABLE)
+        internal fun intent(context: Context, state: TunnelState) = intent(context, when {
+            state.phase == TunnelPhase.PAUSED -> RESUME
+            state.active -> DISCONNECT
+            else -> CONNECT
+        })
+
+        internal fun pendingIntent(context: Context, state: TunnelState): PendingIntent =
+            PendingIntent.getActivity(context, 0, intent(context, state), PendingIntent.FLAG_IMMUTABLE)
+
+        internal fun resumeIntent(context: Context) = intent(context, RESUME)
+
+        internal fun resumePendingIntent(context: Context): PendingIntent =
+            PendingIntent.getActivity(context, 0, resumeIntent(context), PendingIntent.FLAG_IMMUTABLE)
     }
 
     private var handled = false
@@ -43,8 +53,17 @@ class VpnShortcutActivity : ComponentActivity() {
         val state = VpnEngine.state.value
         when (intent.action) {
             DISCONNECT -> {
-                if (state.active && state.phase != TunnelPhase.DISCONNECTING) startService(VpnEngine.stopIntent(this))
+                if (state.active && !state.stopping) startService(VpnEngine.stopIntent(this))
                 if (!state.active) VpnWidget.refresh(this)
+            }
+            RESUME -> if (state.phase == TunnelPhase.PAUSED) {
+                // Prepare in the activity, including when a notification requests resume.
+                if (VpnService.prepare(this) == null) {
+                    startService(VpnEngine.resumeIntent(this))
+                } else {
+                    startService(VpnEngine.stopIntent(this))
+                    startActivity(Intent(this, MainActivity::class.java))
+                }
             }
             CONNECT -> if (!state.active) {
                 val connection = VpnConnection.last(this)

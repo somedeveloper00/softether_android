@@ -37,6 +37,8 @@ internal enum class TunnelPhase(val title: String) {
     CONNECTED("Connected"),
     WAITING_FOR_NETWORK("Waiting for network"),
     RECONNECTING("Reconnecting"),
+    PAUSING("Pausing"),
+    PAUSED("Paused"),
     DISCONNECTING("Disconnecting"),
 }
 
@@ -47,6 +49,7 @@ internal data class TunnelState(
     val error: String? = null,
 ) {
     val active get() = transport != null
+    val stopping get() = active && (phase == TunnelPhase.PAUSING || phase == TunnelPhase.DISCONNECTING)
 }
 
 class VpnEngine : VpnService() {
@@ -54,6 +57,8 @@ class VpnEngine : VpnService() {
         private const val CONNECT = "connect"
         private const val CONNECT_IF_IDLE = "connect_if_idle"
         private const val STOP = "stop"
+        private const val PAUSE = "pause"
+        private const val RESUME = "resume"
         private const val KILL_SWITCH_STATUS = "kill_switch_status"
         private const val MAX_RETRIES = 5
         private const val STABLE_CONNECTION_MS = 60_000L
@@ -67,6 +72,10 @@ class VpnEngine : VpnService() {
             connection.putExtras(Intent(context, VpnEngine::class.java).setAction(CONNECT_IF_IDLE))
 
         internal fun stopIntent(context: Context) = Intent(context, VpnEngine::class.java).setAction(STOP)
+
+        internal fun pauseIntent(context: Context) = Intent(context, VpnEngine::class.java).setAction(PAUSE)
+
+        internal fun resumeIntent(context: Context) = Intent(context, VpnEngine::class.java).setAction(RESUME)
 
         internal fun killSwitchStatusIntent(context: Context) =
             Intent(context, VpnEngine::class.java).setAction(KILL_SWITCH_STATUS)
@@ -83,6 +92,7 @@ class VpnEngine : VpnService() {
     private var revoked = false
     private var destroyed = false
     private var worker: Thread? = null
+    private var currentSession: VpnConnection? = null
     private var nextSession: VpnConnection? = null
     // Network changes and stop requests wake the worker even when it is waiting offline.
     private val wakeups = ArrayBlockingQueue<Unit>(1)
@@ -93,21 +103,31 @@ class VpnEngine : VpnService() {
             CONNECT, CONNECT_IF_IDLE -> {
                 val session = VpnConnection.from(intent)
                 if (session != null) {
-                    if (worker == null) {
+                    if (worker == null && (currentSession == null || intent.action == CONNECT)) {
                         startSession(session)
                     } else if (intent.action == CONNECT) {
                         nextSession = session
                         requestStop()
                     }
-                } else if (worker == null) {
+                } else if (currentSession == null) {
                     stopSelf(startId)
                 }
+            }
+            PAUSE -> if (worker != null && mutableState.value.phase == TunnelPhase.CONNECTED) {
+                requestStop(TunnelPhase.PAUSING)
+            } else if (currentSession == null) {
+                stopSelf(startId)
+            }
+            RESUME -> if (mutableState.value.phase == TunnelPhase.PAUSED) {
+                currentSession?.let(::startSession)
+            } else if (currentSession == null) {
+                stopSelf(startId)
             }
             STOP -> {
                 nextSession = null
                 requestStop()
             }
-            else -> if (worker == null) stopSelf(startId)
+            else -> if (currentSession == null) stopSelf(startId)
         }
         return START_NOT_STICKY
     }
@@ -115,6 +135,7 @@ class VpnEngine : VpnService() {
     private fun startSession(session: VpnConnection) {
         stopped = false
         revoked = false
+        currentSession = session
         val label = "${session.name} · ${session.transport.name}"
         VpnNotifier.createChannel(this)
         startForeground(VpnNotifier.ID, VpnNotifier.build(this, label, TunnelPhase.CONNECTING))
@@ -125,12 +146,15 @@ class VpnEngine : VpnService() {
         }, "SoftEther VPN").also { it.start() }
     }
 
-    private fun requestStop() {
+    private fun requestStop(phase: TunnelPhase = TunnelPhase.DISCONNECTING) {
         stopped = true
         wakeups.offer(Unit)
         if (worker != null) {
-            publishState(mutableState.value.copy(phase = TunnelPhase.DISCONNECTING))
+            updatePhase(phase)
         } else {
+            currentSession = null
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            publishState(TunnelState(error = if (revoked) "VPN permission was revoked." else null))
             stopSelf()
         }
     }
@@ -145,6 +169,7 @@ class VpnEngine : VpnService() {
 
     override fun onDestroy() {
         destroyed = true
+        currentSession = null
         nextSession = null
         stopped = true
         wakeups.offer(Unit)
@@ -185,9 +210,9 @@ class VpnEngine : VpnService() {
             var retries = 0
             var retryAt = 0L
             while (!stopped) {
-                val network = awaitNetwork(underlying, label, retryAt) ?: return
+                val network = awaitNetwork(underlying, retryAt) ?: return
                 if (stopped) return
-                publishPhase(label, if (retries > 0) TunnelPhase.RECONNECTING else TunnelPhase.CONNECTING)
+                publishPhase(if (retries > 0) TunnelPhase.RECONNECTING else TunnelPhase.CONNECTING)
                 var connectedAt: Long? = null
                 try {
                     // The native core opens its own sockets. Keep those sockets and
@@ -215,7 +240,7 @@ class VpnEngine : VpnService() {
                             if (stopped) return
                             SeNative.nativeSetTunFd(handle, replacement.fd)
                             connectedAt = SystemClock.elapsedRealtime()
-                            publishPhase(label, TunnelPhase.CONNECTED)
+                            publishPhase(TunnelPhase.CONNECTED)
                             val lookup = CoroutineScope(Dispatchers.IO).launch {
                                 val address = fetchPublicIp(networks, info[0]) ?: return@launch
                                 withContext(Dispatchers.Main) {
@@ -271,7 +296,10 @@ class VpnEngine : VpnService() {
                             nextSession = null
                             if (replacement != null && !revoked) {
                                 startSession(replacement)
+                            } else if (!revoked && mutableState.value.phase == TunnelPhase.PAUSING) {
+                                updatePhase(TunnelPhase.PAUSED)
                             } else {
+                                currentSession = null
                                 stopForeground(STOP_FOREGROUND_REMOVE)
                                 stopSelf()
                                 publishState(TunnelState(
@@ -285,13 +313,17 @@ class VpnEngine : VpnService() {
         }
     }
 
-    private fun publishPhase(label: String, phase: TunnelPhase) {
+    private fun publishPhase(phase: TunnelPhase) {
         mainExecutor.execute {
-            if (!stopped && mutableState.value.phase != phase) {
-                publishState(mutableState.value.copy(phase = phase))
-                notifications.notify(VpnNotifier.ID, VpnNotifier.build(this, label, phase))
-            }
+            if (!stopped) updatePhase(phase)
         }
+    }
+
+    private fun updatePhase(phase: TunnelPhase) {
+        val state = mutableState.value
+        if (!state.active || state.phase == phase) return
+        publishState(state.copy(phase = phase))
+        notifications.notify(VpnNotifier.ID, VpnNotifier.build(this, "${state.server} · ${state.transport}", phase))
     }
 
     private fun publishState(state: TunnelState) {
@@ -300,16 +332,16 @@ class VpnEngine : VpnService() {
         VpnWidget.refresh(this)
     }
 
-    private fun awaitNetwork(underlying: AtomicReference<Network?>, label: String, retryAt: Long): Network? {
+    private fun awaitNetwork(underlying: AtomicReference<Network?>, retryAt: Long): Network? {
         while (!stopped) {
             val network = underlying.get()
             if (network == null) {
-                publishPhase(label, TunnelPhase.WAITING_FOR_NETWORK)
+                publishPhase(TunnelPhase.WAITING_FOR_NETWORK)
                 wakeups.take()
             } else {
                 val remaining = retryAt - SystemClock.elapsedRealtime()
                 if (remaining <= 0) return network
-                publishPhase(label, TunnelPhase.RECONNECTING)
+                publishPhase(TunnelPhase.RECONNECTING)
                 wakeups.poll(remaining, TimeUnit.MILLISECONDS)
             }
         }

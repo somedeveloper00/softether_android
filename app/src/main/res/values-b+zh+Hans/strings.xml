@@ -126,4 +126,8 @@
     <string name="update_choose_installer">选择应用安装程序</string>
     <string name="update_install_unavailable">Android 无法打开 APK。</string>
     <string name="update_open_apk">打开 APK</string>
+    <string name="phase_pausing">正在暂停</string>
+    <string name="phase_paused">已暂停</string>
+    <string name="pause_vpn">暂停</string>
+    <string name="resume_vpn">继续</string>
 </resources>

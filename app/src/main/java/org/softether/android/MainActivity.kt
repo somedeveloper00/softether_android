@@ -22,6 +22,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -127,8 +129,13 @@ class MainActivity : ComponentActivity() {
                 when (page) {
                     AppPage.RELAYS -> savedPages.SaveableStateProvider(AppPage.RELAYS.name) {
                         Browser(
-                            model, ::requestTunnel, { startService(VpnEngine.stopIntent(this)) },
-                            ::reportBug, { page = it },
+                            model = model,
+                            connect = ::requestTunnel,
+                            disconnect = { startService(VpnEngine.stopIntent(this)) },
+                            pause = { startService(VpnEngine.pauseIntent(this)) },
+                            resume = { startActivity(VpnShortcutActivity.resumeIntent(this)) },
+                            report = ::reportBug,
+                            navigate = { page = it },
                         )
                     }
                     AppPage.CONFIG -> Config(back)
@@ -250,6 +257,8 @@ private fun Browser(
     model: BrowserModel,
     connect: (Relay, Transport) -> Unit,
     disconnect: () -> Unit,
+    pause: () -> Unit,
+    resume: () -> Unit,
     report: () -> Unit,
     navigate: (AppPage) -> Unit,
 ) {
@@ -316,7 +325,7 @@ private fun Browser(
             OutlinedTextField(value = query, onValueChange = { model.query.value = it },
                 label = { Text(stringResource(R.string.search_relays)) }, singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-            SessionStrip(session, disconnect)
+            SessionStrip(session, disconnect, pause, resume)
             val source = browser.snapshot?.source
             val mirror = source?.source?.takeUnless { it == "https://www.vpngate.net/en/" || model.isBuiltInMirror(it) }
             if (source != null) {
@@ -413,8 +422,9 @@ private fun BuildFooter() {
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SessionStrip(state: TunnelState, disconnect: () -> Unit) {
+private fun SessionStrip(state: TunnelState, disconnect: () -> Unit, pause: () -> Unit, resume: () -> Unit) {
     if (!state.active && state.error == null) return
     Surface(color = MaterialTheme.colorScheme.secondaryContainer,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -423,11 +433,16 @@ private fun SessionStrip(state: TunnelState, disconnect: () -> Unit) {
             R.string.session_status, stringResource(state.phase.labelRes),
             stringResource(R.string.relay_transport, state.server, state.transport.toString()),
         )
-        if (state.active && state.phase == TunnelPhase.CONNECTED) {
+        if (state.active && (state.phase == TunnelPhase.CONNECTED || state.phase == TunnelPhase.PAUSED)) {
             Column(Modifier.padding(start = 12.dp, end = 4.dp, top = 12.dp)) {
                 Text(status, style = MaterialTheme.typography.bodyMedium)
-                Row(Modifier.align(Alignment.End)) {
-                    SpeedTestAction()
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    if (state.phase == TunnelPhase.CONNECTED) {
+                        SpeedTestAction()
+                        TextButton(onClick = pause) { Text(stringResource(R.string.pause_vpn)) }
+                    } else {
+                        TextButton(onClick = resume) { Text(stringResource(R.string.resume_vpn)) }
+                    }
                     TextButton(onClick = disconnect) { Text(stringResource(R.string.disconnect)) }
                 }
             }
@@ -435,8 +450,10 @@ private fun SessionStrip(state: TunnelState, disconnect: () -> Unit) {
             Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(status, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                if (state.active) {
-                    TextButton(onClick = disconnect) { Text(stringResource(R.string.cancel)) }
+                if (state.active && state.phase != TunnelPhase.DISCONNECTING) {
+                    TextButton(onClick = disconnect) {
+                        Text(stringResource(if (state.phase == TunnelPhase.PAUSING) R.string.disconnect else R.string.cancel))
+                    }
                 }
             }
         }

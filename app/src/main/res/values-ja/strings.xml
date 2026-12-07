@@ -126,4 +126,8 @@
     <string name="update_choose_installer">アプリのインストーラを選択</string>
     <string name="update_install_unavailable">Android で APK を開けませんでした。</string>
     <string name="update_open_apk">APK を開く</string>
+    <string name="phase_pausing">一時停止中</string>
+    <string name="phase_paused">一時停止済み</string>
+    <string name="pause_vpn">一時停止</string>
+    <string name="resume_vpn">再開</string>
 </resources>

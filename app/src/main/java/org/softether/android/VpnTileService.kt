@@ -22,8 +22,8 @@ class VpnTileService : TileService() {
                     label = context.getString(R.string.shortcut_label)
                     subtitle = context.getString(state.shortcutStatusRes)
                     this.state = when {
-                        !state.active -> Tile.STATE_INACTIVE
-                        state.phase == TunnelPhase.DISCONNECTING -> Tile.STATE_UNAVAILABLE
+                        state.stopping -> Tile.STATE_UNAVAILABLE
+                        !state.active || state.phase == TunnelPhase.PAUSED -> Tile.STATE_INACTIVE
                         else -> Tile.STATE_ACTIVE
                     }
                     updateTile()
@@ -51,11 +51,11 @@ class VpnTileService : TileService() {
     @Suppress("DEPRECATION")
     private fun openShortcut() {
         val state = VpnEngine.state.value
-        if (state.active && state.phase == TunnelPhase.DISCONNECTING) return
+        if (state.stopping) return
         if (Build.VERSION.SDK_INT >= 34) {
-            startActivityAndCollapse(VpnShortcutActivity.pendingIntent(this, state.active))
+            startActivityAndCollapse(VpnShortcutActivity.pendingIntent(this, state))
         } else {
-            startActivityAndCollapse(VpnShortcutActivity.intent(this, state.active))
+            startActivityAndCollapse(VpnShortcutActivity.intent(this, state))
         }
     }
 }

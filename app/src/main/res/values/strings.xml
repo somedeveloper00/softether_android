@@ -126,4 +126,8 @@
     <string name="update_choose_installer">Choose an app installer</string>
     <string name="update_install_unavailable">Android could not open the APK.</string>
     <string name="update_open_apk">Open APK</string>
+    <string name="phase_pausing">Pausing</string>
+    <string name="phase_paused">Paused</string>
+    <string name="pause_vpn">Pause</string>
+    <string name="resume_vpn">Resume</string>
 </resources>

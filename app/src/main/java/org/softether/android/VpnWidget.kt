@@ -22,9 +22,9 @@ class VpnWidget : AppWidgetProvider() {
         private fun views(context: Context): RemoteViews {
             val state = VpnEngine.state.value
             val localized = AppLanguage.localized(context)
-            val stopping = state.active && state.phase == TunnelPhase.DISCONNECTING
             val action = when {
-                stopping -> null
+                state.stopping -> null
+                state.phase == TunnelPhase.PAUSED -> R.string.resume_vpn
                 state.active -> if (state.phase == TunnelPhase.CONNECTED) R.string.disconnect else R.string.cancel
                 VpnConnection.last(context) != null -> R.string.shortcut_connect
                 else -> R.string.shortcut_choose_relay
@@ -33,9 +33,9 @@ class VpnWidget : AppWidgetProvider() {
             return RemoteViews(context.packageName, R.layout.vpn_widget).apply {
                 setTextViewText(R.id.widget_title, action?.let { localized.getString(it) } ?: status)
                 setTextViewText(R.id.widget_status, status)
-                setViewVisibility(R.id.widget_status, if (stopping) View.GONE else View.VISIBLE)
+                setViewVisibility(R.id.widget_status, if (state.stopping) View.GONE else View.VISIBLE)
                 setOnClickPendingIntent(android.R.id.background,
-                    if (stopping) null else VpnShortcutActivity.pendingIntent(context, state.active))
+                    if (state.stopping) null else VpnShortcutActivity.pendingIntent(context, state))
             }
         }
     }
