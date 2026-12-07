@@ -121,11 +121,10 @@
     <string name="update_view_changes">مشاهدهٔ به‌روزرسانی</string>
     <string name="update_no_notes">یادداشت‌های انتشار موجود نیست.</string>
     <string name="update_downloading">در حال دریافت به‌روزرسانی…</string>
-    <string name="update_ready">فایل APK آمادهٔ باز شدن است.</string>
-    <string name="update_download_failed">دریافت یا تأیید به‌روزرسانی ممکن نبود. دوباره امتحان کنید.</string>
-    <string name="update_choose_installer">یک نصب‌کنندهٔ برنامه انتخاب کنید</string>
-    <string name="update_install_unavailable">اندروید نتوانست فایل APK را باز کند.</string>
-    <string name="update_open_apk">باز کردن APK</string>
+    <string name="update_ready">فایل APK در پوشهٔ دانلودها ذخیره شد.</string>
+    <string name="update_download_failed">دریافت، تأیید یا ذخیرهٔ به‌روزرسانی ممکن نبود. دوباره امتحان کنید.</string>
+    <string name="update_open_unavailable">اندروید نتوانست فایل APK را باز کند. فایل در پوشهٔ دانلودها ذخیره شده است.</string>
+    <string name="update_open_with">باز کردن با</string>
     <string name="phase_pausing">در حال مکث</string>
     <string name="phase_paused">متوقف‌شده موقت</string>
     <string name="pause_vpn">مکث</string>

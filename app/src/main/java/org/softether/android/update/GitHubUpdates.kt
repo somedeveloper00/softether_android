@@ -1,7 +1,11 @@
 package org.softether.android.update
 
+import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -18,6 +22,7 @@ private const val REPOSITORY = "somedeveloper00/softether_android"
 private const val REPOSITORY_API = "https://api.github.com/repos/$REPOSITORY"
 private const val PAGE_SIZE = 100
 private const val MAX_APK_BYTES = 5_000_000L
+internal const val APK_MIME_TYPE = "application/vnd.android.package-archive"
 private val tagPattern = Regex("""v(\d+\.\d+\.\d+)-([0-9a-f]{12,64})""")
 private val commitPattern = Regex("[0-9a-f]{12,64}")
 private val assetHosts = setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")
@@ -141,6 +146,42 @@ internal class GitHubUpdates(private val context: Context) {
         } finally {
             temporary.delete()
         }
+    }
+
+    fun saveToDownloads(apk: File): Uri {
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, apk.name)
+            put(MediaStore.Downloads.MIME_TYPE, APK_MIME_TYPE)
+            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val downloads = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val destination = resolver.insert(downloads, values)
+            ?: throw IOException("Could not create an APK in Downloads")
+        try {
+            apk.inputStream().use { input ->
+                val output = resolver.openOutputStream(destination)
+                    ?: throw IOException("Could not open the APK in Downloads")
+                output.use { input.copyTo(it) }
+            }
+            val publish = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+            if (resolver.update(destination, publish, null, null) != 1) {
+                throw IOException("Could not publish the APK in Downloads")
+            }
+            return destination
+        } catch (failure: Exception) {
+            runCatching { resolver.delete(destination, null, null) }
+            throw failure
+        }
+    }
+
+    fun hasSavedApk(uri: Uri, size: Long): Boolean = try {
+        context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize == size } == true
+    } catch (_: IOException) {
+        false
+    } catch (_: SecurityException) {
+        false
     }
 
     @Suppress("DEPRECATION") // The flags overloads are available back to the minimum SDK.

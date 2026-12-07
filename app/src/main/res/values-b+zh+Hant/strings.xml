@@ -121,11 +121,10 @@
     <string name="update_view_changes">查看更新</string>
     <string name="update_no_notes">沒有版本說明。</string>
     <string name="update_downloading">正在下載更新…</string>
-    <string name="update_ready">APK 已可開啟。</string>
-    <string name="update_download_failed">無法下載或驗證更新。請重試。</string>
-    <string name="update_choose_installer">選擇應用程式安裝程式</string>
-    <string name="update_install_unavailable">Android 無法開啟 APK。</string>
-    <string name="update_open_apk">開啟 APK</string>
+    <string name="update_ready">APK 已儲存到下載資料夾。</string>
+    <string name="update_download_failed">無法下載、驗證或儲存更新。請重試。</string>
+    <string name="update_open_unavailable">Android 無法開啟 APK。檔案已儲存到下載資料夾。</string>
+    <string name="update_open_with">開啟方式</string>
     <string name="phase_pausing">正在暫停</string>
     <string name="phase_paused">已暫停</string>
     <string name="pause_vpn">暫停</string>

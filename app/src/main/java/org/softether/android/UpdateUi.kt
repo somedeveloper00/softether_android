@@ -41,7 +41,7 @@ internal fun UpdatePrompt(state: UpdateState, download: () -> Unit, open: () -> 
         },
         confirmButton = {
             TextButton(onClick = if (ready) open else download, enabled = !state.busy) {
-                Text(stringResource(if (ready) R.string.update_open_apk else R.string.update_download))
+                Text(stringResource(if (ready) R.string.update_open_with else R.string.update_download))
             }
         },
         dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.update_later)) } },

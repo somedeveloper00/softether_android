@@ -121,11 +121,10 @@
     <string name="update_view_changes">Посмотреть обновление</string>
     <string name="update_no_notes">Примечания к выпуску отсутствуют.</string>
     <string name="update_downloading">Скачивание обновления…</string>
-    <string name="update_ready">APK готов к открытию.</string>
-    <string name="update_download_failed">Не удалось скачать или проверить обновление. Повторите попытку.</string>
-    <string name="update_choose_installer">Выберите установщик приложений</string>
-    <string name="update_install_unavailable">Android не удалось открыть APK.</string>
-    <string name="update_open_apk">Открыть APK</string>
+    <string name="update_ready">APK сохранён в папке «Загрузки».</string>
+    <string name="update_download_failed">Не удалось скачать, проверить или сохранить обновление. Повторите попытку.</string>
+    <string name="update_open_unavailable">Android не удалось открыть APK. Файл сохранён в папке «Загрузки».</string>
+    <string name="update_open_with">Открыть с помощью</string>
     <string name="phase_pausing">Приостановка</string>
     <string name="phase_paused">Приостановлено</string>
     <string name="pause_vpn">Приостановить</string>

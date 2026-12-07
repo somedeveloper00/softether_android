@@ -1,6 +1,7 @@
 package org.softether.android
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -71,7 +72,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -81,6 +81,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 import org.softether.android.directory.Relay
 import org.softether.android.directory.RelayLatency
+import org.softether.android.update.APK_MIME_TYPE
 import org.softether.android.update.UpdateModel
 import java.text.DateFormat
 import java.util.Date
@@ -149,23 +150,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openUpdateFile() {
-        updates.consumeOpenRequest()
-        val apk = updates.state.value.apk
-        if (apk == null || !apk.isFile) {
-            updates.download()
-            return
-        }
+        val apk = updates.consumeOpenRequest() ?: return
+        val open = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(apk, APK_MIME_TYPE)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .apply { clipData = ClipData.newRawUri("APK", apk) }
         try {
-            val uri = FileProvider.getUriForFile(this, "$packageName.updates", apk)
-            val open = Intent(Intent.ACTION_VIEW)
-                .setDataAndType(uri, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            startActivity(Intent.createChooser(open, getString(R.string.update_choose_installer)))
+            startActivity(Intent.createChooser(open, getString(R.string.update_open_with)))
             updates.dismissPrompt()
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, R.string.update_install_unavailable, Toast.LENGTH_LONG).show()
+            Toast.makeText(this, R.string.update_open_unavailable, Toast.LENGTH_LONG).show()
         } catch (_: SecurityException) {
-            Toast.makeText(this, R.string.update_install_unavailable, Toast.LENGTH_LONG).show()
+            Toast.makeText(this, R.string.update_open_unavailable, Toast.LENGTH_LONG).show()
         }
     }
 

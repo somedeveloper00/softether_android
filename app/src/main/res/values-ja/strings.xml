@@ -121,11 +121,10 @@
     <string name="update_view_changes">アップデートを表示</string>
     <string name="update_no_notes">リリースノートはありません。</string>
     <string name="update_downloading">アップデートをダウンロードしています…</string>
-    <string name="update_ready">APK を開けるようになりました。</string>
-    <string name="update_download_failed">アップデートをダウンロードまたは確認できませんでした。もう一度お試しください。</string>
-    <string name="update_choose_installer">アプリのインストーラを選択</string>
-    <string name="update_install_unavailable">Android で APK を開けませんでした。</string>
-    <string name="update_open_apk">APK を開く</string>
+    <string name="update_ready">APK をダウンロードフォルダに保存しました。</string>
+    <string name="update_download_failed">アップデートをダウンロード、確認、または保存できませんでした。もう一度お試しください。</string>
+    <string name="update_open_unavailable">Android で APK を開けませんでした。ファイルはダウンロードフォルダに保存されています。</string>
+    <string name="update_open_with">アプリで開く</string>
     <string name="phase_pausing">一時停止中</string>
     <string name="phase_paused">一時停止済み</string>
     <string name="pause_vpn">一時停止</string>
