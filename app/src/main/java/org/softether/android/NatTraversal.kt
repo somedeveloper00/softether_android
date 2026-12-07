@@ -36,6 +36,7 @@ internal object NatTraversal {
         var cookie = 0L
         var sendAt = 0L
         var retryMs = 200L
+        var punchedPort: Int? = null
         val deadline = nowMillis() + timeoutMs
         val packet = DatagramPacket(ByteArray(4096), 4096)
 
@@ -57,7 +58,13 @@ internal object NatTraversal {
             } catch (_: SocketTimeoutException) {
                 continue
             }
-            if (packet.socketAddress != registry) continue
+            if (packet.socketAddress != registry) {
+                // The relay can punch through the NAT before the registry reply arrives.
+                if (packet.address == relay && packet.length < RudpHandshake.NONCE_SIZE) {
+                    punchedPort = packet.port
+                }
+                continue
+            }
             val reply = readPack(packet.data.copyOf(packet.length)) ?: continue
 
             val matchesRequest = reply["tran_id"] == transaction && reply["opcode"] == OPERATION
@@ -67,7 +74,7 @@ internal object NatTraversal {
                     if (reply["result_ip"] != address || port == null || port !in 1..65535) {
                         throw Failure("The SoftEther UDP registry returned an invalid endpoint for this relay.")
                     }
-                    return InetSocketAddress(relay, port)
+                    return InetSocketAddress(relay, punchedPort ?: port)
                 }
                 if (reply["multi_candidates"] == 1) {
                     throw Failure("The SoftEther UDP registry found multiple servers at this relay's address.")

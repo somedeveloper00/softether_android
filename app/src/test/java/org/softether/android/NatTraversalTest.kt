@@ -47,21 +47,24 @@ class NatTraversalTest {
                             assertEquals(first.socketAddress, response.socketAddress)
                             val endpoint = mapOf("result_ip" to loopback.hostAddress, "result_port" to relay.localPort)
                             registry.reply(response, endpoint + mapOf("tran_id" to 0L, "opcode" to operation, "ok" to 1))
-                            registry.reply(response, endpoint + mapOf(
-                                "tran_id" to requireNotNull(fields["tran_id"]), "opcode" to operation, "ok" to 1,
-                            ))
+                            localSocket().use { punchedPort ->
+                                punchedPort.send(DatagramPacket(byteArrayOf(1), 1, response.socketAddress))
+                                registry.reply(response, endpoint + mapOf(
+                                    "tran_id" to requireNotNull(fields["tran_id"]), "opcode" to operation, "ok" to 1,
+                                ))
 
-                            val hello = relay.packet()
-                            assertEquals(first.socketAddress, hello.socketAddress)
-                            val key = RudpHandshake.replyKey(hello.data.copyOf(RudpHandshake.NONCE_SIZE))
-                            val segment = ByteArray(80)
-                            key.copyInto(segment)
-                            MessageDigest.getInstance("SHA-1").digest(segment).copyInto(segment)
-                            localSocket().use { mappedPort ->
-                                mappedPort.send(DatagramPacket(segment, segment.size, hello.socketAddress))
-                                val followUp = mappedPort.packet()
-                                assertEquals(first.socketAddress, followUp.socketAddress)
-                                assertArrayEquals(byteArrayOf(1, 2, 3), followUp.data.copyOf(followUp.length))
+                                val hello = punchedPort.packet()
+                                assertEquals(first.socketAddress, hello.socketAddress)
+                                val key = RudpHandshake.replyKey(hello.data.copyOf(RudpHandshake.NONCE_SIZE))
+                                val segment = ByteArray(80)
+                                key.copyInto(segment)
+                                MessageDigest.getInstance("SHA-1").digest(segment).copyInto(segment)
+                                localSocket().use { mappedPort ->
+                                    mappedPort.send(DatagramPacket(segment, segment.size, hello.socketAddress))
+                                    val followUp = mappedPort.packet()
+                                    assertEquals(first.socketAddress, followUp.socketAddress)
+                                    assertArrayEquals(byteArrayOf(1, 2, 3), followUp.data.copyOf(followUp.length))
+                                }
                             }
                         }
                         val endpoint = NatTraversal.discover(channel.socket(), loopback, 3_000) {

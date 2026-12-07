@@ -24,10 +24,22 @@ internal object RelayProbe {
     @OptIn(ExperimentalCoroutinesApi::class)
     private val dispatcher = Dispatchers.IO.limitedParallelism(24)
 
-    suspend fun measure(relay: Relay): RelayLatency = coroutineScope {
+    suspend fun measure(
+        relay: Relay,
+        discoverUdp: (DatagramSocket, InetAddress) -> InetSocketAddress = { socket, ip ->
+            NatTraversal.discover(socket, ip, TIMEOUT_MS)
+        },
+    ): RelayLatency = coroutineScope {
         val ip = InetAddress.getByAddress(relay.ip.split('.').map { it.toInt().toByte() }.toByteArray())
         val tcp = async(dispatcher) { relay.tcp?.let { tcp(ip, it) } }
-        val udp = async(dispatcher) { if (relay.udp) udp(ip, relay.udpPort) else null }
+        val udp = async(dispatcher) {
+            if (relay.udp) {
+                relay.udpPort?.let { port -> measureUdp(ip) { InetSocketAddress(ip, port) } }
+                    ?: measureUdp(ip) { discoverUdp(it, ip) }
+            } else {
+                null
+            }
+        }
         RelayLatency(tcp.await(), udp.await())
     }
 
@@ -41,38 +53,36 @@ internal object RelayProbe {
         null
     }
 
-    private fun udp(ip: InetAddress, directPort: Int?): Long? = try {
+    private fun measureUdp(ip: InetAddress, resolve: (DatagramSocket) -> InetSocketAddress): Long? = try {
         DatagramSocket().use { socket ->
-            val port = directPort ?: NatTraversal.discover(socket, ip, TIMEOUT_MS).port
-            // SoftEther R-UDP starts with a 20-byte nonce and 19 bytes of padding.
+            var endpoint = resolve(socket)
             // Verify the first segment against the nonce without sending VPN credentials.
             val hello = ByteArray(RudpHandshake.HELLO_SIZE).also(random::nextBytes)
             val replyKey = RudpHandshake.replyKey(hello.copyOf(RudpHandshake.NONCE_SIZE))
+            fun sendHello() = socket.send(DatagramPacket(hello, hello.size, endpoint))
             val started = nowMillis()
-            socket.send(DatagramPacket(hello, hello.size, ip, port))
-            receive(socket, ip, port = null) { reply ->
-                (nowMillis() - started).coerceAtLeast(1).takeIf { RudpHandshake.matchesReply(reply, replyKey) }
+            sendHello()
+            val packet = DatagramPacket(ByteArray(4096), 4096)
+            val deadline = started + TIMEOUT_MS
+            while (true) {
+                val remaining = deadline - nowMillis()
+                if (remaining <= 0) throw SocketTimeoutException()
+                socket.soTimeout = remaining.toInt()
+                packet.length = packet.data.size
+                socket.receive(packet)
+                if (packet.address != ip) continue
+                if (packet.length < RudpHandshake.NONCE_SIZE && packet.socketAddress != endpoint) {
+                    endpoint = InetSocketAddress(ip, packet.port)
+                    sendHello()
+                }
+                if (packet.length >= RudpHandshake.MIN_REPLY_SIZE &&
+                    RudpHandshake.matchesReply(packet.data.copyOf(packet.length), replyKey)
+                ) break
             }
+            (nowMillis() - started).coerceAtLeast(1)
         }
     } catch (_: IOException) {
         null
-    }
-
-    private fun <T : Any> receive(
-        socket: DatagramSocket, address: InetAddress, port: Int?, parse: (ByteArray) -> T?,
-    ): T {
-        val packet = DatagramPacket(ByteArray(4096), 4096)
-        val deadline = nowMillis() + TIMEOUT_MS
-        while (true) {
-            val remaining = deadline - nowMillis()
-            if (remaining <= 0) throw SocketTimeoutException()
-            socket.soTimeout = remaining.toInt()
-            packet.length = packet.data.size
-            socket.receive(packet)
-            if (packet.address == address && (port == null || packet.port == port)) {
-                parse(packet.data.copyOf(packet.length))?.let { return it }
-            }
-        }
     }
 
     private fun nowMillis() = TimeUnit.NANOSECONDS.toMillis(System.nanoTime())

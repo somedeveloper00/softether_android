@@ -233,7 +233,7 @@ class VpnEngine : VpnService() {
                             check(info != null && info.size >= 5 && info[0].isNotBlank()) {
                                 "The relay did not provide an IPv4 address."
                             }
-                            val replacement = createTunnel(label, info, network)
+                            val replacement = createTunnel(label, info, network, transport)
                             val previous = tunnel
                             tunnel = replacement
                             previous?.close()
@@ -353,9 +353,19 @@ class VpnEngine : VpnService() {
         underlying: AtomicReference<Network?>,
         connect: (String, Int, NatUdpBridge?) -> Unit,
     ) {
-        if (transport == Transport.TCP || udp > 0) {
-            connect(ip, udp, null)
+        if (transport == Transport.TCP) {
+            connect(ip, 0, null)
             return
+        }
+        if (udp > 0) {
+            try {
+                connect(ip, udp, null)
+                return
+            } catch (failure: ConnectionInterrupted) {
+                if (!failure.udpDialFailed) throw failure
+                checkNetwork(underlying, network)
+                if (stopped) return
+            }
         }
         try {
             DatagramChannel.open().use { channel ->
@@ -421,14 +431,26 @@ class VpnEngine : VpnService() {
     private fun connectionStatus(handle: Long, fallback: String, transport: Transport? = null): Int {
         val current = SeNative.nativeGetStatus(handle)
         if (current == SeNative.STATUS_DISCONNECTED || current == SeNative.STATUS_CONFIG_ERROR) {
-            throw ConnectionInterrupted(status(handle, fallback, transport))
+            val message = SeNative.nativeGetStatusText(handle)
+            // The native error catalog appends ERR_CONNECT_FAILED (1).
+            val udpDialFailed = transport == Transport.UDP && message.trimEnd().endsWith("(1)")
+            throw ConnectionInterrupted(
+                if (udpDialFailed) fallback else status(message, fallback),
+                udpDialFailed = udpDialFailed,
+            )
         }
         return current
     }
 
-    private class ConnectionInterrupted(message: String, val networkChanged: Boolean = false) : Exception(message)
+    private class ConnectionInterrupted(
+        message: String,
+        val networkChanged: Boolean = false,
+        val udpDialFailed: Boolean = false,
+    ) : Exception(message)
 
-    private fun createTunnel(label: String, info: Array<String>, network: Network): ParcelFileDescriptor {
+    private fun createTunnel(
+        label: String, info: Array<String>, network: Network, transport: Transport,
+    ): ParcelFileDescriptor {
         val hasGateway = info[2].isNotBlank() && info[2] != "0.0.0.0"
         val hasDhcpDefault = info.getOrNull(5).orEmpty().split(';').any { route ->
             route.startsWith("0.0.0.0/0@") && route.substringAfter('@') !in listOf("", "0.0.0.0")
@@ -440,25 +462,29 @@ class VpnEngine : VpnService() {
         check(dns.isNotEmpty()) { "The relay did not provide a DNS server." }
         val mask = InetAddresses.parseNumericAddress(info[1]).address
         val prefix = mask.sumOf { Integer.bitCount(it.toInt() and 255) }
+        // Outer TCP can segment the VPN stream. R-UDP needs room for datagram overhead.
+        val mtu = if (transport == Transport.TCP) {
+            val linkMtu = getSystemService(ConnectivityManager::class.java).getLinkProperties(network)?.mtu
+            (linkMtu?.takeIf { it > 0 } ?: 1500).coerceIn(1280, 1500)
+        } else {
+            1280
+        }
         return Builder()
             .setSession(label)
             .setUnderlyingNetworks(arrayOf(network))
             .setBlocking(true)
-            // Keep tunneled packets small enough for mobile paths with reduced MTU.
-            .setMtu(1280)
+            .setMtu(mtu)
             .addAddress(info[0], prefix)
             .addRoute("0.0.0.0", 0)
             .apply { dns.forEach { addDnsServer(it) } }
             .establish() ?: error("Android could not create the VPN interface.")
     }
 
-    private fun status(handle: Long, fallback: String, transport: Transport?): String {
-        val message = SeNative.nativeGetStatusText(handle)
+    private fun status(message: String, fallback: String): String {
         if (message.startsWith("No DHCP server responded", ignoreCase = true)) {
             return "The relay did not assign an IP address. Try another relay or transport."
         }
         // The English SoftEther error catalog appends the native error code.
-        if (transport == Transport.UDP && message.trimEnd().endsWith("(1)")) return fallback
         if (message.trimEnd().endsWith("(13)")) {
             return "The relay stopped responding. Select it to retry, or choose another relay."
         }

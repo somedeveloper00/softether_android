@@ -9,6 +9,7 @@ import org.junit.Test
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.security.MessageDigest
 
@@ -19,15 +20,7 @@ class RelayProbeTest {
             DatagramSocket(0, loopback).use { udp ->
                 udp.soTimeout = 3_000
                 val responder = async(Dispatchers.IO) {
-                    val request = DatagramPacket(ByteArray(39), 39)
-                    udp.receive(request)
-                    val sha1 = MessageDigest.getInstance("SHA-1")
-                    val key = sha1.digest(request.data.copyOf(20) + byteArrayOf(0, 0, 0, 8) +
-                        "zurukko".encodeToByteArray())
-                    val segment = ByteArray(80)
-                    key.copyInto(segment)
-                    sha1.digest(segment).copyInto(segment)
-                    udp.send(DatagramPacket(segment, segment.size, request.socketAddress))
+                    udp.replyToHello()
                 }
                 val result = RelayProbe.measure(localRelay(tcp.localPort, udp.localPort))
                 responder.await()
@@ -46,13 +39,42 @@ class RelayProbeTest {
                 val unrelated = ByteArray(80)
                 udp.send(DatagramPacket(unrelated, unrelated.size, request.socketAddress))
             }
-            val result = RelayProbe.measure(localRelay(tcp = null, udp = udp.localPort))
+            val result = RelayProbe.measure(localRelay(tcp = null, udp = null)) { _, ip ->
+                InetSocketAddress(ip, udp.localPort)
+            }
             responder.await()
             assertNull(result.udp)
         }
     }
 
-    private fun localRelay(tcp: Int?, udp: Int) = Relay(
+    @Test fun retriesThroughDiscoveryWhenTheAdvertisedPortDoesNotReply() = runBlocking {
+        val loopback = InetAddress.getByName("127.0.0.1")
+        DatagramSocket(0, loopback).use { advertised ->
+            DatagramSocket(0, loopback).use { discovered ->
+                discovered.soTimeout = 5_000
+                val responder = async(Dispatchers.IO) { discovered.replyToHello() }
+                val result = RelayProbe.measure(localRelay(tcp = null, udp = advertised.localPort)) { _, ip ->
+                    InetSocketAddress(ip, discovered.localPort)
+                }
+                responder.await()
+                assertNotNull(result.udp)
+            }
+        }
+    }
+
+    private fun DatagramSocket.replyToHello() {
+        val request = DatagramPacket(ByteArray(39), 39)
+        receive(request)
+        val sha1 = MessageDigest.getInstance("SHA-1")
+        val key = sha1.digest(request.data.copyOf(20) + byteArrayOf(0, 0, 0, 8) +
+            "zurukko".encodeToByteArray())
+        val segment = ByteArray(80)
+        key.copyInto(segment)
+        sha1.digest(segment).copyInto(segment)
+        send(DatagramPacket(segment, segment.size, request.socketAddress))
+    }
+
+    private fun localRelay(tcp: Int?, udp: Int?) = Relay(
         ip = "127.0.0.1", host = "", country = "", score = null, ping = null,
         speed = null, sessions = null, logging = "", tcp = tcp, udp = true, udpPort = udp,
     )
