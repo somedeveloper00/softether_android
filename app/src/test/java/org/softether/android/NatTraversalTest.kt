@@ -14,6 +14,7 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.UnknownHostException
 import java.nio.channels.DatagramChannel
 import java.security.MessageDigest
 import java.util.concurrent.Executors
@@ -22,6 +23,19 @@ import java.util.concurrent.TimeUnit
 class NatTraversalTest {
     private val loopback = InetAddress.getByName("127.0.0.1")
     private val operation = "nat_t_connect_request"
+
+    @Test fun resolvesAlternateRegistryWhenPrimaryDnsFails() {
+        val primary = "x0.x0.dev.servers.nat-traversal.softether-network.net."
+        val alternate = "x0.x0.dev.servers.nat-traversal.uxcom.jp."
+        val lookups = mutableListOf<String>()
+        val endpoint = NatTraversal.resolveRegistry(primary) { hostname ->
+            lookups += hostname
+            if (hostname == primary) throw UnknownHostException(hostname)
+            arrayOf(loopback)
+        }
+        assertEquals(listOf(primary, alternate), lookups)
+        assertEquals(InetSocketAddress(loopback, 5004), endpoint)
+    }
 
     @Test fun retriesAndAnswersChallengeOnTheSocketUsedByTheTunnel() {
         val executor = Executors.newSingleThreadExecutor()

@@ -92,6 +92,14 @@
     <string name="error_certificate_changed">گواهی سرور تغییر کرده است. سرور دیگری را انتخاب کنید.</string>
     <string name="error_certificate_save">ذخیرهٔ گواهی سرور ممکن نشد.</string>
     <string name="error_native_engine">بارگذاری موتور بومی SoftEther ممکن نشد.</string>
+    <string name="error_udp_registry_dns">نام رجیستری UDP ‏SoftEther قابل حل نبود.</string>
+    <string name="error_udp_registry_timeout">رجیستری UDP ‏SoftEther در مهلت مقرر پاسخ نداد.</string>
+    <string name="error_udp_no_endpoint">رجیستری UDP ‏SoftEther برای این سرور واسط نشانی اتصال ندارد.</string>
+    <string name="error_udp_ambiguous_endpoint">رجیستری UDP ‏SoftEther چند سرور در نشانی این سرور واسط پیدا کرد.</string>
+    <string name="error_udp_invalid_endpoint">رجیستری UDP ‏SoftEther برای این سرور واسط نشانی اتصال نامعتبری برگرداند.</string>
+    <string name="error_udp_socket">اندروید نتوانست از سوکت UDP ‏SoftEther استفاده کند.</string>
+    <string name="error_udp_socket_stopped">سوکت UDP ‏SoftEther دیگر پاسخ نمی‌دهد.</string>
+    <string name="error_udp_session">نشست UDP ‏SoftEther با سرور واسط برقرار نشد.</string>
     <string name="speed_test">تست سرعت</string>
     <string name="speed_test_description">سرعت وی‌پی‌ان با MilkyWan و در صورت نیاز با Cloudflare سنجیده می‌شود. برای آپلود از دادهٔ تولیدشده استفاده می‌شود. حجم آزمون حداکثر %1$d مگابایت است.</string>
     <string name="speed_test_start">شروع تست</string>

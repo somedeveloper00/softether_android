@@ -108,6 +108,14 @@
     <string name="error_certificate_changed">The relay certificate changed. Select another relay.</string>
     <string name="error_certificate_save">Could not remember the relay certificate.</string>
     <string name="error_native_engine">Could not load the SoftEther native engine.</string>
+    <string name="error_udp_registry_dns">Could not resolve the SoftEther UDP registry.</string>
+    <string name="error_udp_registry_timeout">The SoftEther UDP registry did not respond in time.</string>
+    <string name="error_udp_no_endpoint">The SoftEther UDP registry has no endpoint for this relay.</string>
+    <string name="error_udp_ambiguous_endpoint">The SoftEther UDP registry found multiple servers at this relay’s address.</string>
+    <string name="error_udp_invalid_endpoint">The SoftEther UDP registry returned an invalid endpoint for this relay.</string>
+    <string name="error_udp_socket">Android could not use the SoftEther UDP socket.</string>
+    <string name="error_udp_socket_stopped">The SoftEther UDP socket stopped responding.</string>
+    <string name="error_udp_session">The relay did not establish a SoftEther UDP session.</string>
     <string name="update_installed_version">Version %1$s</string>
     <string name="update_title">App update</string>
     <string name="update_check">Check for updates</string>

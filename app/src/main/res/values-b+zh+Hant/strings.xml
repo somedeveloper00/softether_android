@@ -108,6 +108,14 @@
     <string name="error_certificate_changed">中繼伺服器的憑證已變更。請選擇其他中繼伺服器。</string>
     <string name="error_certificate_save">無法儲存中繼伺服器的憑證。</string>
     <string name="error_native_engine">無法載入 SoftEther 原生引擎。</string>
+    <string name="error_udp_registry_dns">無法解析 SoftEther UDP 註冊服務的網域名稱。</string>
+    <string name="error_udp_registry_timeout">SoftEther UDP 註冊服務未在時限內回應。</string>
+    <string name="error_udp_no_endpoint">SoftEther UDP 註冊服務沒有此中繼的連線端點。</string>
+    <string name="error_udp_ambiguous_endpoint">SoftEther UDP 註冊服務在此中繼位址找到多部伺服器。</string>
+    <string name="error_udp_invalid_endpoint">SoftEther UDP 註冊服務為此中繼傳回無效的連線端點。</string>
+    <string name="error_udp_socket">Android 無法使用 SoftEther UDP 通訊端。</string>
+    <string name="error_udp_socket_stopped">SoftEther UDP 通訊端停止回應。</string>
+    <string name="error_udp_session">無法與中繼建立 SoftEther UDP 工作階段。</string>
     <string name="update_installed_version">版本 %1$s</string>
     <string name="update_title">應用程式更新</string>
     <string name="update_check">檢查更新</string>

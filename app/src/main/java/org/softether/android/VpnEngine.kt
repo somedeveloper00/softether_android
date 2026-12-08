@@ -275,7 +275,7 @@ class VpnEngine : VpnService() {
             }
         } catch (failure: Exception) {
             if (!stopped) failureMessage = failure.message ?: "VPN connection failed."
-            Log.d("GateTunnel", "Session ended with ${failure.javaClass.simpleName}")
+            if (!stopped) Log.d("GateTunnel", "$transport session failed: $failureMessage", failure)
         } finally {
             try {
                 // Keep the old interface routed until a replacement is ready or the session ends.
@@ -377,6 +377,7 @@ class VpnEngine : VpnService() {
                         if (stopped) throw ConnectionInterrupted("The VPN connection was cancelled.")
                         checkNetwork(underlying, network)
                     },
+                    resolve = { NatTraversal.resolveRegistry(it, network::getAllByName) },
                 )
                 checkNetwork(underlying, network)
                 if (stopped) return
@@ -385,8 +386,8 @@ class VpnEngine : VpnService() {
         } catch (failure: IOException) {
             checkNetwork(underlying, network)
             val message = if (failure is NatTraversal.Failure) failure.message.orEmpty()
-                else "Could not communicate with the relay over SoftEther UDP."
-            throw ConnectionInterrupted(message)
+                else "Android could not use the SoftEther UDP socket."
+            throw ConnectionInterrupted(message, cause = failure)
         }
     }
 
@@ -419,7 +420,7 @@ class VpnEngine : VpnService() {
     }
 
     private fun checkUdpBridge(bridge: NatUdpBridge?) {
-        if (bridge?.failure != null) throw ConnectionInterrupted("The SoftEther UDP socket stopped responding.")
+        bridge?.failure?.let { throw ConnectionInterrupted("The SoftEther UDP socket stopped responding.", cause = it) }
     }
 
     private fun checkNetwork(underlying: AtomicReference<Network?>, expected: Network) {
@@ -446,7 +447,8 @@ class VpnEngine : VpnService() {
         message: String,
         val networkChanged: Boolean = false,
         val udpDialFailed: Boolean = false,
-    ) : Exception(message)
+        cause: Throwable? = null,
+    ) : Exception(message, cause)
 
     private fun createTunnel(
         label: String, info: Array<String>, network: Network, transport: Transport,

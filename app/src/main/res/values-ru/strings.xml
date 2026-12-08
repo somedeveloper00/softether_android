@@ -108,6 +108,14 @@
     <string name="error_certificate_changed">Сертификат сервера изменился. Выберите другой сервер.</string>
     <string name="error_certificate_save">Не удалось сохранить сертификат сервера.</string>
     <string name="error_native_engine">Не удалось загрузить нативный движок SoftEther.</string>
+    <string name="error_udp_registry_dns">Не удалось разрешить имя реестра UDP SoftEther.</string>
+    <string name="error_udp_registry_timeout">Реестр UDP SoftEther не ответил вовремя.</string>
+    <string name="error_udp_no_endpoint">В реестре UDP SoftEther нет адреса подключения для этого ретранслятора.</string>
+    <string name="error_udp_ambiguous_endpoint">Реестр UDP SoftEther нашёл несколько серверов по адресу этого ретранслятора.</string>
+    <string name="error_udp_invalid_endpoint">Реестр UDP SoftEther вернул недопустимый адрес подключения для этого ретранслятора.</string>
+    <string name="error_udp_socket">Android не удалось использовать сокет UDP SoftEther.</string>
+    <string name="error_udp_socket_stopped">Сокет UDP SoftEther перестал отвечать.</string>
+    <string name="error_udp_session">Не удалось установить сеанс UDP SoftEther с ретранслятором.</string>
     <string name="update_installed_version">Версия %1$s</string>
     <string name="update_title">Обновление приложения</string>
     <string name="update_check">Проверить обновления</string>

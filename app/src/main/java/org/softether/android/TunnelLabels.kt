@@ -43,6 +43,14 @@ private val tunnelErrorResources = mapOf(
     "The relay certificate changed. Select another relay." to R.string.error_certificate_changed,
     "Could not remember the relay certificate." to R.string.error_certificate_save,
     "Could not load the SoftEther native engine." to R.string.error_native_engine,
+    "Could not resolve the SoftEther UDP registry." to R.string.error_udp_registry_dns,
+    "The SoftEther UDP registry did not respond in time." to R.string.error_udp_registry_timeout,
+    "The SoftEther UDP registry has no endpoint for this relay." to R.string.error_udp_no_endpoint,
+    "The SoftEther UDP registry found multiple servers at this relay's address." to R.string.error_udp_ambiguous_endpoint,
+    "The SoftEther UDP registry returned an invalid endpoint for this relay." to R.string.error_udp_invalid_endpoint,
+    "Android could not use the SoftEther UDP socket." to R.string.error_udp_socket,
+    "The SoftEther UDP socket stopped responding." to R.string.error_udp_socket_stopped,
+    "The relay did not establish a SoftEther UDP session." to R.string.error_udp_session,
 )
 private val nativeErrorCode = Regex("""\((\d+)\)\s*$""")
 
@@ -55,6 +63,5 @@ internal fun tunnelErrorLabel(error: String): String {
         return error
     }
     val code = nativeErrorCode.find(error)?.groupValues?.get(1)?.toIntOrNull()
-    return if (code == null) stringResource(R.string.error_vpn_failed)
-        else stringResource(R.string.error_native_code, code)
+    return if (code == null) error else stringResource(R.string.error_native_code, code)
 }

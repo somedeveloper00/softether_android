@@ -92,6 +92,14 @@
     <string name="error_certificate_changed">中継サーバーの証明書が変更されました。別のサーバーを選択してください。</string>
     <string name="error_certificate_save">中継サーバーの証明書を保存できませんでした。</string>
     <string name="error_native_engine">SoftEther のネイティブエンジンを読み込めませんでした。</string>
+    <string name="error_udp_registry_dns">SoftEther UDP レジストリの名前を解決できませんでした。</string>
+    <string name="error_udp_registry_timeout">SoftEther UDP レジストリから時間内に応答がありませんでした。</string>
+    <string name="error_udp_no_endpoint">SoftEther UDP レジストリにこの中継サーバーの接続先が登録されていません。</string>
+    <string name="error_udp_ambiguous_endpoint">SoftEther UDP レジストリで、この中継サーバーのアドレスに複数のサーバーが見つかりました。</string>
+    <string name="error_udp_invalid_endpoint">SoftEther UDP レジストリがこの中継サーバーの無効な接続先を返しました。</string>
+    <string name="error_udp_socket">Android で SoftEther UDP ソケットを使用できませんでした。</string>
+    <string name="error_udp_socket_stopped">SoftEther UDP ソケットからの応答が途絶えました。</string>
+    <string name="error_udp_session">中継サーバーとの SoftEther UDP セッションを確立できませんでした。</string>
     <string name="speed_test">速度テスト</string>
     <string name="speed_test_description">MilkyWan（必要に応じて Cloudflare）で VPN の速度を測ります。アップロードには生成したデータを使います。通信量は最大 %1$d MB です。</string>
     <string name="speed_test_start">テストを開始</string>

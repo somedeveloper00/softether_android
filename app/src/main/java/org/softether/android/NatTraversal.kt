@@ -19,6 +19,8 @@ import java.util.concurrent.TimeUnit
 internal object NatTraversal {
     private const val PORT = 5004
     private const val OPERATION = "nat_t_connect_request"
+    private const val REGISTRY_DOMAIN = "softether-network.net."
+    private const val ALTERNATE_REGISTRY_DOMAIN = "uxcom.jp."
     private val random = SecureRandom()
 
     class Failure(message: String) : IOException(message)
@@ -28,7 +30,7 @@ internal object NatTraversal {
         relay: InetAddress,
         timeoutMs: Int,
         checkActive: () -> Unit = {},
-        resolve: (String) -> InetSocketAddress = ::resolveRegistry,
+        resolve: (String) -> InetSocketAddress = { resolveRegistry(it, InetAddress::getAllByName) },
     ): InetSocketAddress {
         checkActive()
         val registry = resolve(registryHostname(relay))
@@ -105,14 +107,17 @@ internal object NatTraversal {
 
     private fun registryHostname(relay: InetAddress): String {
         val shard = "%02x".format(MessageDigest.getInstance("SHA-1").digest(relay.address)[1].toInt() and 0xff)
-        return "x${shard[0]}.x${shard[1]}.dev.servers.nat-traversal.softether-network.net."
+        return "x${shard[0]}.x${shard[1]}.dev.servers.nat-traversal.$REGISTRY_DOMAIN"
     }
 
-    private fun resolveRegistry(hostname: String): InetSocketAddress {
-        val address = try {
-            InetAddress.getAllByName(hostname).firstOrNull { it is Inet4Address }
-        } catch (_: UnknownHostException) {
-            null
+    fun resolveRegistry(hostname: String, lookup: (String) -> Array<InetAddress>): InetSocketAddress {
+        val alternate = hostname.removeSuffix(REGISTRY_DOMAIN) + ALTERNATE_REGISTRY_DOMAIN
+        val address = listOf(hostname, alternate).firstNotNullOfOrNull { name ->
+            try {
+                lookup(name).firstOrNull { it is Inet4Address }
+            } catch (_: UnknownHostException) {
+                null
+            }
         } ?: throw Failure("Could not resolve the SoftEther UDP registry.")
         return InetSocketAddress(address, PORT)
     }
