@@ -114,13 +114,13 @@
     <string name="update_checking">正在檢查 GitHub Releases…</string>
     <string name="update_current">你已安裝最新版本。</string>
     <string name="update_available">版本 %1$s 已可使用。</string>
-    <string name="update_download">下載更新</string>
+    <string name="update_open_release">開啟版本發布頁面</string>
     <string name="update_check_failed">無法檢查 GitHub Releases。請重試。</string>
     <string name="update_later">稍後</string>
     <string name="update_version_range">從 %1$s 到 %2$s 的變更</string>
     <string name="update_view_changes">查看更新</string>
     <string name="update_no_notes">沒有版本說明。</string>
-    <string name="update_open_unavailable">無法開啟 GitHub 下載連結。</string>
+    <string name="update_open_unavailable">無法開啟 GitHub 版本發布頁面。</string>
     <string name="phase_pausing">正在暫停</string>
     <string name="phase_paused">已暫停</string>
     <string name="pause_vpn">暫停</string>

@@ -114,13 +114,13 @@
     <string name="update_checking">Checking GitHub Releases…</string>
     <string name="update_current">You have the latest available version.</string>
     <string name="update_available">Version %1$s is available.</string>
-    <string name="update_download">Download update</string>
+    <string name="update_open_release">Open release page</string>
     <string name="update_check_failed">Could not check GitHub Releases. Try again.</string>
     <string name="update_later">Later</string>
     <string name="update_version_range">Changes from %1$s to %2$s</string>
     <string name="update_view_changes">View update</string>
     <string name="update_no_notes">No release notes available.</string>
-    <string name="update_open_unavailable">Could not open the GitHub download link.</string>
+    <string name="update_open_unavailable">Could not open the GitHub release page.</string>
     <string name="phase_pausing">Pausing</string>
     <string name="phase_paused">Paused</string>
     <string name="pause_vpn">Pause</string>

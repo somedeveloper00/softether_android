@@ -41,11 +41,11 @@ internal class GitHubUpdates {
                 val (version, commit) = tagPattern.matchEntire(tag)?.destructured ?: continue
                 val parts = versionParts(version)
                 if (compareVersions(parts, newestParts) <= 0) continue
-                val url = findApkUrl(release, tag, version, commit) ?: continue
+                if (!hasReleaseApk(release, tag, version, commit)) continue
                 newestVersion = version
                 newestParts = parts
                 newestCommit = commit
-                newestUrl = url
+                newestUrl = "https://github.com/$REPOSITORY/releases/tag/$tag"
             }
             page++
         } while (releases.length() == PAGE_SIZE)
@@ -90,7 +90,7 @@ internal class GitHubUpdates {
         }
     }
 
-    private fun findApkUrl(release: JSONObject, tag: String, version: String, commit: String): String? {
+    private fun hasReleaseApk(release: JSONObject, tag: String, version: String, commit: String): Boolean {
         val name = "SoftEther-VPN-Gate-$version-${commit.take(12)}-arm64-release.apk"
         val url = "https://github.com/$REPOSITORY/releases/download/$tag/$name"
         val assets = release.getJSONArray("assets")
@@ -99,9 +99,9 @@ internal class GitHubUpdates {
             val size = asset.optLong("size")
             if (asset.optString("name") == name && asset.optString("state") == "uploaded" &&
                 asset.optString("browser_download_url") == url && size in 1 until MAX_APK_BYTES
-            ) return url
+            ) return true
         }
-        return null
+        return false
     }
 
     private fun <T> request(uri: URI, read: (InputStream) -> T): T {

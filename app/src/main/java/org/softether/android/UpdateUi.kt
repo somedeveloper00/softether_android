@@ -37,7 +37,7 @@ internal fun UpdatePrompt(state: UpdateState, open: () -> Unit, dismiss: () -> U
         },
         confirmButton = {
             TextButton(onClick = open) {
-                Text(stringResource(R.string.update_download))
+                Text(stringResource(R.string.update_open_release))
             }
         },
         dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.update_later)) } },
