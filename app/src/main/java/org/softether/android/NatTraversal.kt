@@ -1,5 +1,6 @@
 package org.softether.android
 
+import org.softether.android.directory.GateFeed
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.IOException
@@ -71,10 +72,15 @@ internal object NatTraversal {
             if (matchesRequest) {
                 if (reply["ok"] == 1) {
                     val port = reply["result_port"] as? Int
-                    if (reply["result_ip"] != address || port == null || port !in 1..65535) {
+                    val resultIp = reply["result_ip"] as? String
+                    if (resultIp == null || (resultIp != address && !GateFeed.publicIpv4(resultIp)) ||
+                        port == null || port !in 1..65535
+                    ) {
                         throw Failure("The SoftEther UDP registry returned an invalid endpoint for this relay.")
                     }
-                    return InetSocketAddress(relay, punchedPort ?: port)
+                    if (resultIp == address) return InetSocketAddress(relay, punchedPort ?: port)
+                    val octets = resultIp.split('.').map { it.toInt().toByte() }.toByteArray()
+                    return InetSocketAddress(InetAddress.getByAddress(octets), port)
                 }
                 if (reply["multi_candidates"] == 1) {
                     throw Failure("The SoftEther UDP registry found multiple servers at this relay's address.")

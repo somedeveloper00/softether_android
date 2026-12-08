@@ -91,6 +91,30 @@ class NatTraversalTest {
         }
     }
 
+    @Test fun acceptsAlternateRegistryEndpoint() {
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            localSocket().use { registry ->
+                localSocket().use { client ->
+                    val task = executor.submit {
+                        val request = registry.packet()
+                        registry.reply(request, mapOf(
+                            "opcode" to operation, "tran_id" to requireNotNull(requestFields(request)["tran_id"]),
+                            "ok" to 1, "result_ip" to "192.0.2.8", "result_port" to 4567,
+                        ))
+                    }
+                    val endpoint = NatTraversal.discover(client, loopback, 3_000) {
+                        InetSocketAddress(loopback, registry.localPort)
+                    }
+                    assertEquals(InetSocketAddress("192.0.2.8", 4567), endpoint)
+                    task.get(3, TimeUnit.SECONDS)
+                }
+            }
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
     @Test fun distinguishesRegistryRejectionFromTimeout() {
         val executor = Executors.newSingleThreadExecutor()
         try {

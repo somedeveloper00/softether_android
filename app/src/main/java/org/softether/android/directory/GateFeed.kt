@@ -101,7 +101,7 @@ internal object GateFeed {
             uri.rawFragment == null && uri.host?.let(::publicIpv4) == true
     }.getOrDefault(false)
 
-    private fun publicIpv4(ip: String): Boolean {
+    internal fun publicIpv4(ip: String): Boolean {
         if (!ipPattern.matches(ip)) return false
         val octets = ip.split('.')
         if (octets.any { it.toInt() !in 0..255 || it != it.toInt().toString() }) return false

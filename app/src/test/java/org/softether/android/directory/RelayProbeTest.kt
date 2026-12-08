@@ -52,9 +52,12 @@ class RelayProbeTest {
         DatagramSocket(0, loopback).use { advertised ->
             DatagramSocket(0, loopback).use { discovered ->
                 discovered.soTimeout = 5_000
-                val responder = async(Dispatchers.IO) { discovered.replyToHello() }
-                val result = RelayProbe.measure(localRelay(tcp = null, udp = advertised.localPort)) { _, ip ->
-                    InetSocketAddress(ip, discovered.localPort)
+                val responder = async(Dispatchers.IO) {
+                    discovered.receive(DatagramPacket(ByteArray(39), 39)) // Simulate losing the first hello.
+                    discovered.replyToHello()
+                }
+                val result = RelayProbe.measure(localRelay(tcp = null, udp = advertised.localPort).copy(ip = "127.0.0.2")) { _, _ ->
+                    InetSocketAddress(loopback, discovered.localPort)
                 }
                 responder.await()
                 assertNotNull(result.udp)
