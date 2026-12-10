@@ -135,17 +135,24 @@ class NatTraversalTest {
             localSocket().use { registry ->
                 localSocket().use { client ->
                     val task = executor.submit {
-                        val request = registry.packet()
-                        registry.reply(request, mapOf(
-                            "opcode" to operation, "tran_id" to requireNotNull(requestFields(request)["tran_id"]),
-                            "ok" to 0,
-                        ))
+                        repeat(2) {
+                            val request = registry.packet()
+                            registry.reply(request, mapOf(
+                                "opcode" to operation, "tran_id" to requireNotNull(requestFields(request)["tran_id"]),
+                                "ok" to 0,
+                            ))
+                        }
                     }
+                    val registries = mutableListOf<String>()
                     val error = assertThrows(NatTraversal.Failure::class.java) {
                         NatTraversal.discover(client, loopback, 3_000) {
+                            registries += it
                             InetSocketAddress(loopback, registry.localPort)
                         }
                     }
+                    assertEquals(2, registries.size)
+                    assertFalse(".dev." in registries.first())
+                    assertEquals(registries.first().replace(".servers.", ".dev.servers."), registries.last())
                     assertEquals("The SoftEther UDP registry has no endpoint for this relay.", error.message)
                     task.get(3, TimeUnit.SECONDS)
                     val timeout = assertThrows(NatTraversal.Failure::class.java) {
