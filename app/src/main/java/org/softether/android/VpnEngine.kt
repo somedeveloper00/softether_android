@@ -528,8 +528,13 @@ class VpnEngine : VpnService() {
         set("ClientOption/DisableQoS", "bool", true)
         set("ClientOption/NoUdpAcceleration", "bool", true)
         set("ClientAuth/Username", "string", "vpn")
-        set("ClientAuth/AuthType", "uint", 1)
-        set("ClientAuth/HashedPassword", "byte", SeNative.nativeHashPassword("vpn", "vpn"))
+        if (transport == Transport.UDP) {
+            // The VPN Gate plugin uses anonymous authentication for its public vpn account.
+            set("ClientAuth/AuthType", "uint", 0)
+        } else {
+            set("ClientAuth/AuthType", "uint", 1)
+            set("ClientAuth/HashedPassword", "byte", SeNative.nativeHashPassword("vpn", "vpn"))
+        }
         return SeNative.nativeCfgCompose(triples.values.flatten().toTypedArray())
     }
 }

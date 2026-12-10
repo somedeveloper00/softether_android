@@ -71,10 +71,23 @@ internal class GateRepository(private val context: Context) {
 
     suspend fun refresh(): DirectorySnapshot = withContext(Dispatchers.IO) {
         val snapshot = coroutineScope {
+            val windows = async { WindowsRelayDirectory.fetch() }
             val discovered = async { readPrimaryMirrorList()?.let(catalog::saveDiscovered) }
             val primary = readDirectory("https://www.vpngate.net/en/")
             discovered.await()
-            primary ?: firstBackupResult(::readDirectory)
+            val nativeRows = windows.await()
+            val table = primary ?: if (nativeRows.isEmpty()) firstBackupResult(::readDirectory) else null
+            if (nativeRows.isEmpty()) table else {
+                val byIp = nativeRows.groupBy { it.ip }
+                val merged = table?.relays.orEmpty().map { relay ->
+                    val candidates = byIp[relay.ip].orEmpty()
+                    val native = candidates.singleOrNull { it.host.equals(relay.host, ignoreCase = true) }
+                        ?: candidates.singleOrNull()?.takeIf { relay.host.isBlank() || it.host.isBlank() }
+                    if (native == null) relay else relay.copy(udp = true, udpPort = native.udpPort)
+                }
+                DirectorySnapshot((merged + nativeRows).distinctBy { it.ip }, table?.source
+                    ?: ListSource(source = "VPN Gate", fetchedAt = System.currentTimeMillis()))
+            }
         }
             ?: error("Could not refresh VPN Gate.")
         database.withTransaction {
