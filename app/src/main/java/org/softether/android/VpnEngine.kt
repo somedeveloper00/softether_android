@@ -521,10 +521,9 @@ class VpnEngine : VpnService() {
         set("ClientOption/Port", "uint", if (tcp > 0) tcp else 443)
         set("ClientOption/PortUDP", "uint", if (transport == Transport.UDP) udp else 0)
         set("ClientOption/HubName", "string", "VPNGATE")
-        // The first TCP socket is bidirectional so DHCP can complete immediately.
-        // Additional TCP sockets share traffic up to the relay's negotiated limit.
+        // Windows VPN Gate build 9807 uses one bidirectional stream for ordered packet delivery.
         set("ClientOption/HalfConnection", "bool", false)
-        set("ClientOption/MaxConnection", "uint", if (transport == Transport.TCP) 4 else 1)
+        set("ClientOption/MaxConnection", "uint", 1)
         set("ClientOption/DisableQoS", "bool", true)
         set("ClientOption/NoUdpAcceleration", "bool", true)
         set("ClientAuth/Username", "string", "vpn")
