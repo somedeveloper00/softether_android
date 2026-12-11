@@ -525,7 +525,9 @@ class VpnEngine : VpnService() {
         set("ClientOption/HalfConnection", "bool", false)
         set("ClientOption/MaxConnection", "uint", 1)
         set("ClientOption/DisableQoS", "bool", true)
-        set("ClientOption/NoUdpAcceleration", "bool", true)
+        // The acceleration socket needs the real relay address. The NAT bridge presents loopback.
+        val directUdp = transport == Transport.UDP && udp > 0 && ip != NatUdpBridge.LOOPBACK
+        set("ClientOption/NoUdpAcceleration", "bool", !directUdp)
         set("ClientAuth/Username", "string", "vpn")
         if (transport == Transport.UDP) {
             // The VPN Gate plugin uses anonymous authentication for its public vpn account.
