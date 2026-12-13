@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.softether.android.directory.Relay
+import org.softether.android.directory.WindowsRelayDirectory
 
 internal enum class Transport { TCP, UDP }
 
@@ -149,7 +150,7 @@ class VpnEngine : VpnService() {
         session.remember(this)
         publishState(TunnelState(session.name, session.transport))
         worker = Thread({
-            runSession(session.ip, label, session.transport, session.tcp, session.udp)
+            runSession(session, label)
         }, "SoftEther VPN").also { it.start() }
     }
 
@@ -184,7 +185,9 @@ class VpnEngine : VpnService() {
         super.onDestroy()
     }
 
-    private fun runSession(ip: String, label: String, transport: Transport, tcp: Int, udp: Int) {
+    private fun runSession(session: VpnConnection, label: String) {
+        val ip = session.ip
+        val transport = session.transport
         var tunnel: ParcelFileDescriptor? = null
         var failureMessage: String? = null
         val networks = getSystemService(ConnectivityManager::class.java)
@@ -227,8 +230,8 @@ class VpnEngine : VpnService() {
                     if (networks.boundNetworkForProcess != network && !networks.bindProcessToNetwork(network)) {
                         throw ConnectionInterrupted("The network changed.", networkChanged = true)
                     }
-                    withDialEndpoint(ip, transport, udp, network, underlying) { host, port, bridge ->
-                        val config = configuration(host, transport, tcp, port)
+                    withDialEndpoint(session, network, underlying) { host, port, bridge ->
+                        val config = configuration(host, transport, session.tcp, port)
                         val handle = SeNative.nativeConnect(config, false)
                         check(handle != 0L) { "Could not start the SoftEther session." }
                         try {
@@ -358,20 +361,23 @@ class VpnEngine : VpnService() {
     }
 
     private inline fun withDialEndpoint(
-        ip: String, transport: Transport, udp: Int, network: Network,
+        session: VpnConnection, network: Network,
         underlying: AtomicReference<Network?>,
         connect: (String, Int, NatUdpBridge?) -> Unit,
     ) {
-        if (transport == Transport.TCP) {
+        val ip = session.ip
+        if (session.transport == Transport.TCP) {
             connect(ip, 0, null)
             return
         }
-        if (udp > 0) {
+        var directFailure: ConnectionInterrupted? = null
+        if (session.udp > 0) {
             try {
-                connect(ip, udp, null)
+                connect(ip, session.udp, null)
                 return
             } catch (failure: ConnectionInterrupted) {
                 if (!failure.dialFailed) throw failure
+                directFailure = failure
                 checkNetwork(underlying, network)
                 if (stopped) return
             }
@@ -392,6 +398,17 @@ class VpnEngine : VpnService() {
                 if (stopped) return
                 NatUdpBridge(channel, endpoint).use { connect(NatUdpBridge.LOOPBACK, it.localPort, it) }
             }
+        } catch (failure: NatTraversal.NoEndpoint) {
+            // VPN Gate can publish a direct UDP port without registering for NAT traversal.
+            checkNetwork(underlying, network)
+            if (stopped) return
+            val port = WindowsRelayDirectory.udpPort(ip, session.name)
+            checkNetwork(underlying, network)
+            if (stopped) return
+            if (port == null) {
+                throw directFailure ?: ConnectionInterrupted(failure.message.orEmpty(), cause = failure)
+            }
+            connect(ip, port, null)
         } catch (failure: IOException) {
             checkNetwork(underlying, network)
             val message = if (failure is NatTraversal.Failure) failure.message.orEmpty()

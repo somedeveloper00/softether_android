@@ -80,10 +80,8 @@ internal class GateRepository(private val context: Context) {
             if (nativeRows.isEmpty()) table else {
                 val byIp = nativeRows.groupBy { it.ip }
                 val merged = table?.relays.orEmpty().map { relay ->
-                    val candidates = byIp[relay.ip].orEmpty()
-                    val native = candidates.singleOrNull { it.host.equals(relay.host, ignoreCase = true) }
-                        ?: candidates.singleOrNull()?.takeIf { relay.host.isBlank() || it.host.isBlank() }
-                    if (native == null) relay else relay.copy(udp = true, udpPort = native.udpPort)
+                    val port = WindowsRelayDirectory.udpPort(relay.ip, relay.host, byIp[relay.ip].orEmpty())
+                    if (port == null) relay else relay.copy(udp = true, udpPort = port)
                 }
                 DirectorySnapshot((merged + nativeRows).distinctBy { it.ip }, table?.source
                     ?: ListSource(source = "VPN Gate", fetchedAt = System.currentTimeMillis()))

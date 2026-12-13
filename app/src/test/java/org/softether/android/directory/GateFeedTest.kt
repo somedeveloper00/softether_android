@@ -6,6 +6,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GateFeedTest {
+    @Test fun signedUdpPortMustMatchTheSelectedRelay() {
+        val relay = Relay("8.8.8.8", "vpn1.opengw.net", "Japan", null, null, null, null, "", 443, true, 51234)
+        val shared = listOf(relay, relay.copy(host = "vpn2.opengw.net", udpPort = 12345))
+        assertEquals(51234, WindowsRelayDirectory.udpPort(relay.ip, "VPN1.opengw.net.", shared))
+        assertEquals(null, WindowsRelayDirectory.udpPort(relay.ip, relay.ip, shared))
+        assertEquals(null, WindowsRelayDirectory.udpPort("8.8.4.4", relay.host, shared))
+        assertEquals(null, WindowsRelayDirectory.udpPort(relay.ip, "vpn3.opengw.net", listOf(relay)))
+        assertEquals(51234, WindowsRelayDirectory.udpPort(relay.ip, relay.ip, listOf(relay)))
+    }
+
     @Test fun openVpnPortsAreNeverTreatedAsSoftEtherPorts() {
         val source = """
             *vpn_servers

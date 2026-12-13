@@ -23,11 +23,20 @@ internal object WindowsRelayDirectory {
         "aXEH5HXcWQ/zb+pN2aFitWdlpu+1JIQYiN+PxM/biz4Iia3NdIcJHosaTtleXsIt" +
         "Eb1hGsqu/cRktYy6ZwIDAQAB"
 
+    fun udpPort(ip: String, name: String, rows: List<Relay> = fetch()): Int? {
+        val candidates = rows.filter { it.ip == ip }
+        val host = name.trimEnd('.')
+        val match = candidates.singleOrNull { it.host.trimEnd('.').equals(host, ignoreCase = true) }
+            ?: candidates.singleOrNull()?.takeIf { host.isBlank() || host == ip || it.host.isBlank() }
+        return match?.udpPort
+    }
+
     fun fetch(): List<Relay> {
         val shard = Random.nextInt(256).toString(16).padStart(2, '0')
         val url = URL("http://x${shard[0]}.x${shard[1]}.client.api.vpngate2.jp/api/")
         val connection = url.openConnection() as HttpURLConnection
         return try {
+            connection.useCaches = false
             connection.connectTimeout = 3500
             connection.readTimeout = 3500
             connection.instanceFollowRedirects = false

@@ -144,7 +144,7 @@ class NatTraversalTest {
                         }
                     }
                     val registries = mutableListOf<String>()
-                    val error = assertThrows(NatTraversal.Failure::class.java) {
+                    val error = assertThrows(NatTraversal.NoEndpoint::class.java) {
                         NatTraversal.discover(client, loopback, 3_000) {
                             registries += it
                             InetSocketAddress(loopback, registry.localPort)

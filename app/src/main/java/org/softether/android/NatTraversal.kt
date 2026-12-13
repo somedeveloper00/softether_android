@@ -23,7 +23,8 @@ internal object NatTraversal {
     private const val ALTERNATE_REGISTRY_DOMAIN = "uxcom.jp."
     private val random = SecureRandom()
 
-    class Failure(message: String, val retryOtherRegistry: Boolean = false) : IOException(message)
+    open class Failure(message: String, val retryOtherRegistry: Boolean = false) : IOException(message)
+    class NoEndpoint : Failure("The SoftEther UDP registry has no endpoint for this relay.", retryOtherRegistry = true)
 
     fun discover(
         socket: DatagramSocket,
@@ -114,7 +115,7 @@ internal object NatTraversal {
                 continue
             }
             if (matchesRequest && reply["ok"] == 0) {
-                throw Failure("The SoftEther UDP registry has no endpoint for this relay.", retryOtherRegistry = true)
+                throw NoEndpoint()
             }
         }
     }
