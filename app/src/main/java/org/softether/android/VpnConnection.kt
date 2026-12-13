@@ -3,6 +3,7 @@ package org.softether.android
 import android.content.Context
 import android.content.Intent
 import org.softether.android.directory.Relay
+import org.softether.android.directory.WindowsRelayDirectory
 
 internal data class VpnConnection(
     val ip: String, val name: String, val transport: Transport, val tcp: Int, val udp: Int,
@@ -10,6 +11,9 @@ internal data class VpnConnection(
     constructor(relay: Relay, transport: Transport) : this(
         relay.ip, relay.host.ifBlank { relay.ip }, transport, relay.tcp ?: 0, relay.udpPort ?: 0,
     )
+
+    fun freshUdpPort(mappedPort: Int?, rows: List<Relay>): Int? =
+        WindowsRelayDirectory.udpPort(ip, name, rows)?.takeUnless { it == udp || it == mappedPort }
 
     fun putExtras(intent: Intent): Intent = intent.putExtra("ip", ip).putExtra("name", name)
         .putExtra("transport", transport.name).putExtra("tcp", tcp).putExtra("udp", udp)

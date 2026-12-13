@@ -382,7 +382,8 @@ class VpnEngine : VpnService() {
                 if (stopped) return
             }
         }
-        try {
+        var mappedPort: Int? = null
+        val dialError = try {
             DatagramChannel.open().use { channel ->
                 network.bindSocket(channel.socket())
                 channel.bind(null)
@@ -396,25 +397,28 @@ class VpnEngine : VpnService() {
                 )
                 checkNetwork(underlying, network)
                 if (stopped) return
+                if (endpoint.address.hostAddress == ip) mappedPort = endpoint.port
                 NatUdpBridge(channel, endpoint).use { connect(NatUdpBridge.LOOPBACK, it.localPort, it) }
             }
-        } catch (failure: NatTraversal.NoEndpoint) {
-            // VPN Gate can publish a direct UDP port without registering for NAT traversal.
-            checkNetwork(underlying, network)
-            if (stopped) return
-            val port = WindowsRelayDirectory.udpPort(ip, session.name)
-            checkNetwork(underlying, network)
-            if (stopped) return
-            if (port == null) {
-                throw directFailure ?: ConnectionInterrupted(failure.message.orEmpty(), cause = failure)
-            }
-            connect(ip, port, null)
+            return
+        } catch (failure: ConnectionInterrupted) {
+            if (!failure.dialFailed) throw failure
+            failure
         } catch (failure: IOException) {
             checkNetwork(underlying, network)
             val message = if (failure is NatTraversal.Failure) failure.message.orEmpty()
                 else "Android could not use the SoftEther UDP socket."
-            throw ConnectionInterrupted(message, cause = failure)
+            if (failure !is NatTraversal.Failure || !failure.retryOtherRegistry) {
+                throw ConnectionInterrupted(message, cause = failure)
+            }
+            directFailure ?: ConnectionInterrupted(message, cause = failure)
         }
+        checkNetwork(underlying, network)
+        if (stopped) return
+        val port = session.freshUdpPort(mappedPort, WindowsRelayDirectory.fetch())
+        checkNetwork(underlying, network)
+        if (stopped) return
+        connect(ip, port ?: throw dialError, null)
     }
 
     private fun awaitConfiguration(
