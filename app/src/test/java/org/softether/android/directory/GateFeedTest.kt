@@ -41,6 +41,10 @@ class GateFeedTest {
         assertEquals(123_500_000L, relay.speed)
         assertEquals(12_345L, relay.score)
         assertEquals("2 Weeks", relay.logging)
+
+        val direct = GateFeed.html(source.replace("UDP: Supported", "UDP: 51,234")).single()
+        assertEquals(51234, direct.udpPort)
+        assertEquals(5555, direct.tcp)
     }
 
     @Test fun mirrorDiscoveryPreservesNonstandardPortAndRejectsPrivateAddresses() {

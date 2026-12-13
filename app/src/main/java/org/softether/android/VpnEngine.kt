@@ -32,6 +32,13 @@ import org.softether.android.directory.Relay
 
 internal enum class Transport { TCP, UDP }
 
+// SoftEther appends ERR_CONNECT_FAILED, ERR_DISCONNECTED or ERR_SESSION_TIMEOUT.
+internal fun isTransientDialError(message: String): Boolean {
+    val text = message.trimEnd()
+    return !text.startsWith("No DHCP server responded", ignoreCase = true) &&
+        (text.endsWith("(1)") || text.endsWith("(3)") || text.endsWith("(13)"))
+}
+
 internal enum class TunnelPhase(val title: String) {
     CONNECTING("Connecting"),
     CONNECTED("Connected"),
@@ -262,7 +269,9 @@ class VpnEngine : VpnService() {
                     }
                 } catch (failure: ConnectionInterrupted) {
                     if (stopped) return
-                    if (tunnel == null && retries == 0 && !failure.networkChanged) throw failure
+                    if (tunnel == null && !failure.networkChanged &&
+                        !(transport == Transport.TCP && retries == 0 && failure.dialFailed)
+                    ) throw failure
                     if (connectedAt != null &&
                         SystemClock.elapsedRealtime() - connectedAt >= STABLE_CONNECTION_MS
                     ) {
@@ -362,7 +371,7 @@ class VpnEngine : VpnService() {
                 connect(ip, udp, null)
                 return
             } catch (failure: ConnectionInterrupted) {
-                if (!failure.udpDialFailed) throw failure
+                if (!failure.dialFailed) throw failure
                 checkNetwork(underlying, network)
                 if (stopped) return
             }
@@ -402,7 +411,9 @@ class VpnEngine : VpnService() {
             checkNetwork(underlying, network)
             checkUdpBridge(bridge)
             if (connectionStatus(handle, fallback, transport) == SeNative.STATUS_CONFIG_OK) return true
-            if (SystemClock.elapsedRealtime() >= deadline) throw ConnectionInterrupted("Relay connection timed out.")
+            if (SystemClock.elapsedRealtime() >= deadline) {
+                throw ConnectionInterrupted("Relay connection timed out.", dialFailed = true)
+            }
             wakeups.poll(200, TimeUnit.MILLISECONDS)
         }
         return false
@@ -433,11 +444,10 @@ class VpnEngine : VpnService() {
         val current = SeNative.nativeGetStatus(handle)
         if (current == SeNative.STATUS_DISCONNECTED || current == SeNative.STATUS_CONFIG_ERROR) {
             val message = SeNative.nativeGetStatusText(handle)
-            // The native error catalog appends ERR_CONNECT_FAILED (1).
-            val udpDialFailed = transport == Transport.UDP && message.trimEnd().endsWith("(1)")
+            val dialFailed = transport != null && isTransientDialError(message)
             throw ConnectionInterrupted(
-                if (udpDialFailed) fallback else status(message, fallback),
-                udpDialFailed = udpDialFailed,
+                if (transport == Transport.UDP && dialFailed) fallback else status(message, fallback),
+                dialFailed = dialFailed,
             )
         }
         return current
@@ -446,7 +456,7 @@ class VpnEngine : VpnService() {
     private class ConnectionInterrupted(
         message: String,
         val networkChanged: Boolean = false,
-        val udpDialFailed: Boolean = false,
+        val dialFailed: Boolean = false,
         cause: Throwable? = null,
     ) : Exception(message, cause)
 

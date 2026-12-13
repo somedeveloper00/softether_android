@@ -25,7 +25,7 @@ internal object GateFeed {
     private val ipPattern = Regex("""\b(?:\d{1,3}\.){3}\d{1,3}\b""")
     private val hostPattern = Regex("""[a-z0-9-]+\.opengw\.net""", RegexOption.IGNORE_CASE)
     private val tcpPattern = Regex("""TCP:\s*([\d,]+)""")
-    private val udpPattern = Regex("""UDP:\s*(Supported|\d+)""")
+    private val udpPattern = Regex("""UDP:\s*(Supported|[\d,]+)""")
     private val pingPattern = Regex("""Ping:\s*(\d+)\s*ms""")
     private val speedPattern = Regex("""([\d,.]+)\s*Mbps""")
     private val sessionPattern = Regex("""([\d,]+)\s+sessions?""")
