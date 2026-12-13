@@ -9,7 +9,6 @@ import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
-import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.nio.ByteBuffer
 import java.security.MessageDigest
@@ -33,6 +32,16 @@ internal object NatTraversal {
         checkActive: () -> Unit = {},
         resolve: (String) -> InetSocketAddress = { resolveRegistry(it, InetAddress::getAllByName) },
     ): InetSocketAddress {
+        return discover(DatagramTransport(socket), relay, timeoutMs, checkActive, resolve)
+    }
+
+    fun discover(
+        socket: UdpTransport,
+        relay: InetAddress,
+        timeoutMs: Int,
+        checkActive: () -> Unit,
+        resolve: (String) -> InetSocketAddress,
+    ): InetSocketAddress {
         checkActive()
         val stable = registryHostname(relay)
         try {
@@ -46,7 +55,7 @@ internal object NatTraversal {
     }
 
     private fun queryRegistry(
-        socket: DatagramSocket, relay: InetAddress, registry: InetSocketAddress,
+        socket: UdpTransport, relay: InetAddress, registry: InetSocketAddress,
         timeoutMs: Int, checkActive: () -> Unit,
     ): InetSocketAddress {
         val address = requireNotNull(relay.hostAddress)
@@ -69,13 +78,8 @@ internal object NatTraversal {
                 retryMs = (retryMs * 2).coerceAtMost(1_000)
             }
 
-            socket.soTimeout = (minOf(deadline, sendAt, now + 200) - now).coerceAtLeast(1).toInt()
-            packet.length = packet.data.size
-            try {
-                socket.receive(packet)
-            } catch (_: SocketTimeoutException) {
-                continue
-            }
+            val waitMs = (minOf(deadline, sendAt, now + 200) - now).coerceAtLeast(1).toInt()
+            if (!socket.receive(packet, waitMs)) continue
             if (packet.socketAddress != registry) {
                 // The relay can punch through the NAT before the registry reply arrives.
                 if (packet.address == relay && packet.length < RudpHandshake.NONCE_SIZE) {

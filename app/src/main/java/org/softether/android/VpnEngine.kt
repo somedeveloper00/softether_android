@@ -18,7 +18,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
 import java.io.IOException
-import java.nio.channels.DatagramChannel
+import java.net.InetSocketAddress
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -373,7 +373,7 @@ class VpnEngine : VpnService() {
         var directFailure: ConnectionInterrupted? = null
         if (session.udp > 0) {
             try {
-                connect(ip, session.udp, null)
+                dialDirectUdp(ip, session.udp, network, connect)
                 return
             } catch (failure: ConnectionInterrupted) {
                 if (!failure.dialFailed) throw failure
@@ -384,11 +384,9 @@ class VpnEngine : VpnService() {
         }
         var mappedPort: Int? = null
         val dialError = try {
-            DatagramChannel.open().use { channel ->
-                network.bindSocket(channel.socket())
-                channel.bind(null)
+            NativeUdp.open(this, network).use { channel ->
                 val endpoint = NatTraversal.discover(
-                    channel.socket(), InetAddresses.parseNumericAddress(ip), 10_000,
+                    channel, InetAddresses.parseNumericAddress(ip), 10_000,
                     checkActive = {
                         if (stopped) throw ConnectionInterrupted("The VPN connection was cancelled.")
                         checkNetwork(underlying, network)
@@ -418,7 +416,21 @@ class VpnEngine : VpnService() {
         val port = session.freshUdpPort(mappedPort, WindowsRelayDirectory.fetch())
         checkNetwork(underlying, network)
         if (stopped) return
-        connect(ip, port ?: throw dialError, null)
+        dialDirectUdp(ip, port ?: throw dialError, network, connect)
+    }
+
+    private inline fun dialDirectUdp(
+        ip: String, port: Int, network: Network,
+        connect: (String, Int, NatUdpBridge?) -> Unit,
+    ) {
+        try {
+            NativeUdp.open(this, network).use { socket ->
+                val endpoint = InetSocketAddress(InetAddresses.parseNumericAddress(ip), port)
+                NatUdpBridge(socket, endpoint).use { connect(NatUdpBridge.LOOPBACK, it.localPort, it) }
+            }
+        } catch (failure: IOException) {
+            throw ConnectionInterrupted("Android could not use the SoftEther UDP socket.", cause = failure)
+        }
     }
 
     private fun awaitConfiguration(
@@ -556,9 +568,8 @@ class VpnEngine : VpnService() {
         set("ClientOption/HalfConnection", "bool", false)
         set("ClientOption/MaxConnection", "uint", 1)
         set("ClientOption/DisableQoS", "bool", true)
-        // The acceleration socket needs the real relay address. The NAT bridge presents loopback.
-        val directUdp = transport == Transport.UDP && udp > 0 && ip != NatUdpBridge.LOOPBACK
-        set("ClientOption/NoUdpAcceleration", "bool", !directUdp)
+        // The native core sees loopback for UDP. Its separate acceleration socket needs a real relay.
+        set("ClientOption/NoUdpAcceleration", "bool", true)
         set("ClientAuth/Username", "string", "vpn")
         if (transport == Transport.UDP) {
             // The VPN Gate plugin uses anonymous authentication for its public vpn account.

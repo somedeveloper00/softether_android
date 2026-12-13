@@ -29,12 +29,15 @@ val compactAssets = rootProject.layout.buildDirectory.dir("softether-compact")
 android {
     namespace = "org.softether.android"
     compileSdk = 35
+    ndkVersion = "27.2.12479018"
+    ndkPath = providers.gradleProperty("androidNdkPath").orNull
+    externalNativeBuild.ndkBuild.path = file("src/main/jni/Android.mk")
     defaultConfig {
         applicationId = "com.saeedbarari.softethergate"
         minSdk = 29
         targetSdk = 35
-        versionCode = 48
-        versionName = "0.1.47"
+        versionCode = 49
+        versionName = "0.1.48"
         buildConfigField("String", "GIT_COMMIT", "\"" + buildCommit.orEmpty() + "\"")
         buildConfigField("boolean", "GIT_DIRTY", hasLocalChanges.toString())
         buildConfigField("boolean", "COMPACT_NATIVE", "false")
@@ -48,6 +51,8 @@ android {
         buildConfig = true
     }
     buildTypes {
+        val supportedAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        debug { ndk.abiFilters.addAll(supportedAbis) }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -55,6 +60,8 @@ android {
             if (compactNative) {
                 ndk.abiFilters.add("arm64-v8a")
                 buildConfigField("boolean", "COMPACT_NATIVE", "true")
+            } else {
+                ndk.abiFilters.addAll(supportedAbis)
             }
         }
     }

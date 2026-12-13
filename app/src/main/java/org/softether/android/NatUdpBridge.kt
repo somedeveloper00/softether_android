@@ -2,111 +2,104 @@ package org.softether.android
 
 import java.io.Closeable
 import java.io.IOException
+import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
-import java.nio.ByteBuffer
-import java.nio.channels.DatagramChannel
-import java.nio.channels.SelectionKey
-import java.nio.channels.Selector
 
-// The pinned engine accepts an explicit UDP endpoint but cannot take an existing socket.
-// Keep the registry socket for the tunnel so the NAT mapping survives the handshake.
+// The pinned engine can dial a loopback port but cannot adopt an existing socket.
+// The service owns the outer socket until both forwarding threads have stopped.
 internal class NatUdpBridge(
-    private val remote: DatagramChannel,
+    private val remote: UdpTransport,
     private val endpoint: InetSocketAddress,
 ) : Closeable {
-    private val local = DatagramChannel.open()
-    private val selector: Selector
-    private val thread: Thread
-    val localPort: Int
+    private class Peer(val address: InetSocketAddress, val key: ByteArray)
 
+    private val local = DatagramSocket(0, InetAddress.getByName(LOOPBACK))
+    val localPort = local.localPort
+    @Volatile private var nativePeer: Peer? = null
+    @Volatile private var relayPeer = endpoint
     @Volatile var failure: IOException? = null
         private set
 
+    private val outbound = Thread({ forward(::sendToRelay) }, "SoftEther UDP send")
+    private val inbound = Thread({ forward(::sendToClient) }, "SoftEther UDP receive")
+
     init {
         try {
-            local.bind(InetSocketAddress(InetAddress.getByName(LOOPBACK), 0))
-            localPort = (local.localAddress as InetSocketAddress).port
-            remote.configureBlocking(false)
-            local.configureBlocking(false)
-            selector = Selector.open()
-            try {
-                remote.register(selector, SelectionKey.OP_READ)
-                local.register(selector, SelectionKey.OP_READ)
-                thread = Thread(::forward, "SoftEther UDP").apply { start() }
-            } catch (failure: Exception) {
-                selector.close()
-                throw failure
-            }
-        } catch (failure: Exception) {
-            local.close()
-            throw failure
+            outbound.start()
+            inbound.start()
+        } catch (error: Throwable) {
+            close()
+            throw error
         }
     }
 
-    private fun forward() {
-        val buffer = ByteBuffer.allocateDirect(65_507)
-        var nativePeer: InetSocketAddress? = null
-        var replyKey: ByteArray? = null
-        var relayPeer = endpoint
-        var relayConfirmed = false
+    private fun forward(run: () -> Unit) {
         try {
-            while (local.isOpen) {
-                selector.select()
-                val ready = selector.selectedKeys().iterator()
-                while (ready.hasNext()) {
-                    val socket = ready.next().channel() as DatagramChannel
-                    ready.remove()
-                    buffer.clear()
-                    val sender = socket.receive(buffer) as? InetSocketAddress ?: continue
-                    buffer.flip()
-
-                    if (socket === local) {
-                        if (nativePeer == null && buffer.remaining() == RudpHandshake.HELLO_SIZE) {
-                            nativePeer = sender
-                            val nonce = ByteArray(RudpHandshake.NONCE_SIZE)
-                            buffer.get(nonce)
-                            buffer.rewind()
-                            replyKey = RudpHandshake.replyKey(nonce)
-                        }
-                        if (sender == nativePeer) remote.send(buffer, relayPeer)
-                    } else {
-                        if (sender.address != endpoint.address) continue
-                        if (!relayConfirmed && buffer.remaining() < RudpHandshake.NONCE_SIZE) {
-                            // SoftEther allows a short hole-punch datagram to announce a mapped port.
-                            relayPeer = sender
-                            continue
-                        }
-                        val client = nativePeer ?: continue
-                        if ((!relayConfirmed || sender != relayPeer) && buffer.remaining() >= RudpHandshake.MIN_REPLY_SIZE) {
-                            val candidate = ByteArray(buffer.remaining())
-                            buffer.get(candidate)
-                            buffer.rewind()
-                            if (RudpHandshake.matchesReply(candidate, requireNotNull(replyKey))) {
-                                relayPeer = sender
-                                relayConfirmed = true
-                            }
-                        }
-                        if (sender == relayPeer) local.send(buffer, client)
-                    }
-                }
-            }
+            run()
         } catch (error: IOException) {
-            if (local.isOpen) failure = error
+            if (!local.isClosed) failure = error
+            local.close()
+        }
+    }
+
+    private fun sendToRelay() {
+        val packet = DatagramPacket(ByteArray(MAX_PAYLOAD), MAX_PAYLOAD)
+        while (!local.isClosed) {
+            packet.length = MAX_PAYLOAD
+            local.receive(packet)
+            val sender = packet.socketAddress as InetSocketAddress
+            if (nativePeer == null && packet.length == RudpHandshake.HELLO_SIZE) {
+                val nonce = packet.data.copyOf(RudpHandshake.NONCE_SIZE)
+                nativePeer = Peer(sender, RudpHandshake.replyKey(nonce))
+            }
+            if (sender != nativePeer?.address) continue
+            packet.socketAddress = relayPeer
+            remote.send(packet)
+        }
+    }
+
+    private fun sendToClient() {
+        val packet = DatagramPacket(ByteArray(MAX_PAYLOAD), MAX_PAYLOAD)
+        var confirmed = false
+        while (!local.isClosed) {
+            if (!remote.receive(packet, 200) || packet.address != endpoint.address) continue
+            val sender = packet.socketAddress as InetSocketAddress
+            if (!confirmed && packet.length < RudpHandshake.NONCE_SIZE) {
+                relayPeer = sender
+                continue
+            }
+            val client = nativePeer ?: continue
+            if (!confirmed || sender != relayPeer) {
+                if (packet.length < RudpHandshake.MIN_REPLY_SIZE ||
+                    !RudpHandshake.matchesReply(packet.data.copyOf(packet.length), client.key)
+                ) continue
+                relayPeer = sender
+                confirmed = true
+            }
+            packet.socketAddress = client.address
+            local.send(packet)
         }
     }
 
     override fun close() {
         local.close()
-        selector.wakeup()
-        try {
-            thread.join()
-        } finally {
-            selector.close()
+        var interrupted = false
+        for (thread in listOf(outbound, inbound)) {
+            while (thread.isAlive) {
+                try {
+                    thread.join()
+                } catch (_: InterruptedException) {
+                    interrupted = true
+                }
+            }
         }
+        if (interrupted) Thread.currentThread().interrupt()
     }
 
     companion object {
         const val LOOPBACK = "127.0.0.1"
+        private const val MAX_PAYLOAD = 65_507
     }
 }

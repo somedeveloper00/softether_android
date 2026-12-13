@@ -69,6 +69,8 @@ class NatTraversalTest {
 
                                 val hello = punchedPort.packet()
                                 assertEquals(first.socketAddress, hello.socketAddress)
+                                // A packet from the advertised peer still needs a valid first signature.
+                                punchedPort.send(DatagramPacket(ByteArray(80), 80, hello.socketAddress))
                                 val key = RudpHandshake.replyKey(hello.data.copyOf(RudpHandshake.NONCE_SIZE))
                                 val segment = ByteArray(80)
                                 key.copyInto(segment)
@@ -84,7 +86,7 @@ class NatTraversalTest {
                         val endpoint = NatTraversal.discover(channel.socket(), loopback, 3_000) {
                             InetSocketAddress(loopback, registry.localPort)
                         }
-                        NatUdpBridge(channel, endpoint).use { bridge ->
+                        NatUdpBridge(DatagramTransport(channel.socket()), endpoint).use { bridge ->
                             localSocket().use { client ->
                                 val hello = ByteArray(RudpHandshake.HELLO_SIZE)
                                 client.send(DatagramPacket(hello, hello.size, loopback, bridge.localPort))

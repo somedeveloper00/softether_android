@@ -27,7 +27,8 @@ This project brings the SoftEther VPN Gate project to Android for free. The proj
 3. Open the APK from your browser’s downloads or file manager and follow Android’s installer prompts.
 
 ## Build (instructions given by AI)
-Use JDK 21, Android SDK Platform 35, and Android Build Tools 35.0.0. Set
+Use JDK 21, Android SDK Platform 35, Android Build Tools 35.0.0, and
+Android NDK 27.2.12479018 for the IPv4 UDP adapter. Set
 `ANDROID_HOME` to the SDK directory or open the project in Android Studio.
 Run the Gradle wrapper from the repository root.
 

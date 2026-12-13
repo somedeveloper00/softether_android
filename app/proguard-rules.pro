@@ -3,6 +3,10 @@
     native <methods>;
 }
 
+-keep class org.softether.android.NativeUdp {
+    native <methods>;
+}
+
 # The default AndroidViewModel factory invokes this constructor reflectively.
 -keepclassmembers class org.softether.android.BrowserModel {
     public <init>(android.app.Application);
