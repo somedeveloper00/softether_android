@@ -133,4 +133,7 @@
     <string name="phase_paused">Paused</string>
     <string name="pause_vpn">Pause</string>
     <string name="resume_vpn">Resume</string>
+    <string name="sort_udp">Responsive UDP relays</string>
+    <string name="udp_checking">Checking direct UDP · %1$d of %2$d</string>
+    <string name="udp_empty">No direct UDP replies. Refresh to try again.</string>
 </resources>

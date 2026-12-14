@@ -133,4 +133,7 @@
     <string name="phase_paused">一時停止済み</string>
     <string name="pause_vpn">一時停止</string>
     <string name="resume_vpn">再開</string>
+    <string name="sort_udp">UDP 応答あり</string>
+    <string name="udp_checking">UDP 直接接続を確認中 · %1$d / %2$d</string>
+    <string name="udp_empty">UDP 直接接続への応答がありません。更新して再試行してください。</string>
 </resources>

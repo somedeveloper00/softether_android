@@ -33,6 +33,7 @@ internal enum class Sort(@StringRes val title: Int, val order: Comparator<Relay>
     PING(R.string.sort_ping, compareBy(nullsLast(naturalOrder<Int>())) { it.ping }),
     SPEED(R.string.sort_speed, compareBy(nullsLast(reverseOrder<Long>())) { it.speed }),
     SESSIONS(R.string.sort_sessions, compareBy(nullsLast(naturalOrder<Int>())) { it.sessions }),
+    UDP(R.string.sort_udp, compareBy { it.host }),
 }
 
 internal data class BrowserState(
@@ -51,14 +52,18 @@ internal class BrowserModel(application: Application) : AndroidViewModel(applica
     private val liveLatency = MutableStateFlow<Map<String, RelayLatency>>(emptyMap())
     val latency = liveLatency.asStateFlow()
     val sort = MutableStateFlow(Sort.entries.firstOrNull { it.name == settings.getString("sort", "") } ?: Sort.SCORE)
-    val relays = combine(browser, query, sort, displayLocale) { state, text, order, locale ->
+    val udpProgress = MutableStateFlow<Pair<Int, Int>?>(null)
+    private val udpResults = MutableStateFlow<Map<Relay, Long>>(emptyMap())
+    val relays = combine(browser, query, sort, displayLocale, udpResults) { state, text, order, locale, results ->
         val term = text.trim()
         state.snapshot?.relays.orEmpty().asSequence()
+            .filter { order != Sort.UDP || it in results }
             .filter {
                 it.host.contains(term, true) || it.country.contains(term, true) || it.ip.contains(term) ||
                     it.displayCountry(locale).contains(term, true)
             }
-            .sortedWith(order.order.thenBy { it.host }.thenBy { it.ip })
+            .sortedWith(if (order == Sort.UDP) compareBy<Relay> { results[it] }.thenBy { it.ip }
+                else order.order.thenBy { it.host }.thenBy { it.ip })
             .toList()
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -81,6 +86,29 @@ internal class BrowserModel(application: Application) : AndroidViewModel(applica
     }
 
     fun isBuiltInMirror(url: String) = repository.isBuiltInMirror(url)
+
+    suspend fun findUdpRelays() {
+        val candidates = browser.value.snapshot?.relays.orEmpty().filter { it.udpPort != null }
+        val results = mutableMapOf<Relay, Long>()
+        var checked = 0
+        liveLatency.value = emptyMap()
+        udpResults.value = emptyMap()
+        udpProgress.value = 0 to candidates.size
+        try {
+            for (batch in candidates.chunked(12)) {
+                val replies = coroutineScope {
+                    batch.map { relay -> async { relay to RelayProbe.directUdp(relay) } }.awaitAll()
+                }
+                for ((relay, ms) in replies) if (ms != null) results[relay] = ms
+                liveLatency.value = results.entries.associate { it.key.ip to RelayLatency(null, it.value) }
+                udpResults.value = results.toMap()
+                checked += batch.size
+                udpProgress.value = checked to candidates.size
+            }
+        } finally {
+            udpProgress.value = null
+        }
+    }
 
     suspend fun measureVisible(relays: Flow<List<Relay>>) {
         relays.collectLatest { visible ->

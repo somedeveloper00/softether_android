@@ -133,4 +133,7 @@
     <string name="phase_paused">Приостановлено</string>
     <string name="pause_vpn">Приостановить</string>
     <string name="resume_vpn">Возобновить</string>
+    <string name="sort_udp">С ответом по UDP</string>
+    <string name="udp_checking">Проверка прямого UDP · %1$d из %2$d</string>
+    <string name="udp_empty">Нет ответов по прямому UDP. Обновите список для повтора.</string>
 </resources>

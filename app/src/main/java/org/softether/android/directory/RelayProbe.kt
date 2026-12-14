@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -25,18 +26,25 @@ internal object RelayProbe {
     @OptIn(ExperimentalCoroutinesApi::class)
     private val dispatcher = Dispatchers.IO.limitedParallelism(24)
 
+    suspend fun directUdp(relay: Relay): Long? = withContext(dispatcher) {
+        val port = relay.udpPort ?: return@withContext null
+        measureUdp { InetSocketAddress(address(relay), port) }
+    }
+
+    private fun address(relay: Relay) =
+        InetAddress.getByAddress(relay.ip.split('.').map { it.toInt().toByte() }.toByteArray())
+
     suspend fun measure(
         relay: Relay,
         discoverUdp: (DatagramSocket, InetAddress) -> InetSocketAddress = { socket, ip ->
             NatTraversal.discover(socket, ip, TIMEOUT_MS)
         },
     ): RelayLatency = coroutineScope {
-        val ip = InetAddress.getByAddress(relay.ip.split('.').map { it.toInt().toByte() }.toByteArray())
+        val ip = address(relay)
         val tcp = async(dispatcher) { relay.tcp?.let { tcp(ip, it) } }
         val udp = async(dispatcher) {
             if (relay.udp) {
-                relay.udpPort?.let { port -> measureUdp { InetSocketAddress(ip, port) } }
-                    ?: measureUdp { discoverUdp(it, ip) }
+                directUdp(relay) ?: measureUdp { discoverUdp(it, ip) }
             } else {
                 null
             }

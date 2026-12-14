@@ -251,6 +251,7 @@ private fun Browser(
     val query by model.query.collectAsStateWithLifecycle()
     val sort by model.sort.collectAsStateWithLifecycle()
     val latency by model.latency.collectAsStateWithLifecycle()
+    val udpProgress by model.udpProgress.collectAsStateWithLifecycle()
     val session by VpnEngine.state.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
     val accent = MaterialTheme.colorScheme.primary
@@ -258,8 +259,12 @@ private fun Browser(
     LaunchedEffect(locale) { model.displayLocale.value = locale }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val currentRelays by rememberUpdatedState(relays)
-    LaunchedEffect(lifecycle, model, list) {
+    LaunchedEffect(lifecycle, model, list, sort, browser.refreshing, browser.snapshot?.source) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (sort == Sort.UDP) {
+                if (!browser.refreshing) model.findUdpRelays()
+                return@repeatOnLifecycle
+            }
             model.measureVisible(snapshotFlow {
                 list.layoutInfo.visibleItemsInfo.mapNotNull { item ->
                     currentRelays.getOrNull(item.index)?.takeIf { it.ip == item.key }
@@ -332,7 +337,17 @@ private fun Browser(
                 }
             }
             HorizontalDivider()
-            if (relays.isEmpty() && source != null && query.isNotBlank()) {
+            if (sort == Sort.UDP && !browser.refreshing && source != null) {
+                val progress = udpProgress
+                if (progress != null || relays.isEmpty()) {
+                    val label = when {
+                        progress != null -> stringResource(R.string.udp_checking, progress.first, progress.second)
+                        query.isNotBlank() -> stringResource(R.string.search_empty)
+                        else -> stringResource(R.string.udp_empty)
+                    }
+                    Text(label, Modifier.padding(16.dp))
+                }
+            } else if (relays.isEmpty() && source != null && query.isNotBlank()) {
                 Text(stringResource(R.string.search_empty), Modifier.padding(16.dp))
             }
             LazyColumn(Modifier.weight(1f).drawWithContent {
@@ -352,7 +367,7 @@ private fun Browser(
                 }
             }, state = list) {
                 items(relays, key = { it.ip }) { relay ->
-                    RelayRow(relay, latency[relay.ip], onClick = { selected = relay })
+                    RelayRow(relay, latency[relay.ip], sort == Sort.UDP, onClick = { selected = relay })
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
@@ -445,14 +460,14 @@ private fun SessionStrip(state: TunnelState, disconnect: () -> Unit, pause: () -
 }
 
 @Composable
-private fun RelayRow(relay: Relay, latency: RelayLatency?, onClick: () -> Unit) {
+private fun RelayRow(relay: Relay, latency: RelayLatency?, udpOnly: Boolean, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(countryLabel(relay), style = MaterialTheme.typography.titleMedium)
         Text(relay.host.ifBlank { relay.ip }, style = MaterialTheme.typography.bodyMedium)
         val details = listOfNotNull(
             relay.speed?.let { stringResource(R.string.throughput, it / 1_000_000.0) },
-            latencyLabel("TCP", latency?.tcp, latency != null).takeIf { relay.tcp != null },
+            latencyLabel("TCP", latency?.tcp, latency != null).takeIf { relay.tcp != null && !udpOnly },
             latencyLabel("UDP", latency?.udp, latency != null).takeIf { relay.udp },
         )
         Text(details.joinToString("  ·  "), style = MaterialTheme.typography.bodySmall,
