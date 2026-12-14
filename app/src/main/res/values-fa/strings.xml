@@ -136,4 +136,7 @@
     <string name="sort_udp">سرورهای پاسخ‌گوی UDP</string>
     <string name="udp_checking">بررسی UDP مستقیم · %1$d از %2$d</string>
     <string name="udp_empty">پاسخی از UDP مستقیم دریافت نشد. برای تلاش دوباره فهرست را به‌روز کنید.</string>
+    <string name="sort_tcp">سرورهای پاسخ‌گوی TCP</string>
+    <string name="tcp_checking">بررسی SoftEther TCP · %1$d از %2$d</string>
+    <string name="tcp_empty">پاسخی از SoftEther TCP دریافت نشد. برای تلاش دوباره فهرست را به‌روز کنید.</string>
 </resources>

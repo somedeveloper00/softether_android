@@ -136,4 +136,7 @@
     <string name="sort_udp">UDP 応答あり</string>
     <string name="udp_checking">UDP 直接接続を確認中 · %1$d / %2$d</string>
     <string name="udp_empty">UDP 直接接続への応答がありません。更新して再試行してください。</string>
+    <string name="sort_tcp">TCP 応答あり</string>
+    <string name="tcp_checking">SoftEther TCP を確認中 · %1$d / %2$d</string>
+    <string name="tcp_empty">SoftEther TCP の応答がありません。更新して再試行してください。</string>
 </resources>

@@ -251,7 +251,7 @@ private fun Browser(
     val query by model.query.collectAsStateWithLifecycle()
     val sort by model.sort.collectAsStateWithLifecycle()
     val latency by model.latency.collectAsStateWithLifecycle()
-    val udpProgress by model.udpProgress.collectAsStateWithLifecycle()
+    val probeProgress by model.probeProgress.collectAsStateWithLifecycle()
     val session by VpnEngine.state.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
     val accent = MaterialTheme.colorScheme.primary
@@ -261,8 +261,8 @@ private fun Browser(
     val currentRelays by rememberUpdatedState(relays)
     LaunchedEffect(lifecycle, model, list, sort, browser.refreshing, browser.snapshot?.source) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            if (sort == Sort.UDP) {
-                if (!browser.refreshing) model.findUdpRelays()
+            if (sort.responsiveOnly) {
+                if (!browser.refreshing) model.findResponsiveRelays(sort)
                 return@repeatOnLifecycle
             }
             model.measureVisible(snapshotFlow {
@@ -337,13 +337,16 @@ private fun Browser(
                 }
             }
             HorizontalDivider()
-            if (sort == Sort.UDP && !browser.refreshing && source != null) {
-                val progress = udpProgress
+            if (sort.responsiveOnly && !browser.refreshing && source != null) {
+                val progress = probeProgress
                 if (progress != null || relays.isEmpty()) {
                     val label = when {
-                        progress != null -> stringResource(R.string.udp_checking, progress.first, progress.second)
+                        progress != null -> stringResource(
+                            if (sort == Sort.TCP) R.string.tcp_checking else R.string.udp_checking,
+                            progress.first, progress.second,
+                        )
                         query.isNotBlank() -> stringResource(R.string.search_empty)
-                        else -> stringResource(R.string.udp_empty)
+                        else -> stringResource(if (sort == Sort.TCP) R.string.tcp_empty else R.string.udp_empty)
                     }
                     Text(label, Modifier.padding(16.dp))
                 }
@@ -367,7 +370,7 @@ private fun Browser(
                 }
             }, state = list) {
                 items(relays, key = { it.ip }) { relay ->
-                    RelayRow(relay, latency[relay.ip], sort == Sort.UDP, onClick = { selected = relay })
+                    RelayRow(relay, latency[relay.ip], sort, onClick = { selected = relay })
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
@@ -460,15 +463,15 @@ private fun SessionStrip(state: TunnelState, disconnect: () -> Unit, pause: () -
 }
 
 @Composable
-private fun RelayRow(relay: Relay, latency: RelayLatency?, udpOnly: Boolean, onClick: () -> Unit) {
+private fun RelayRow(relay: Relay, latency: RelayLatency?, sort: Sort, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(countryLabel(relay), style = MaterialTheme.typography.titleMedium)
         Text(relay.host.ifBlank { relay.ip }, style = MaterialTheme.typography.bodyMedium)
         val details = listOfNotNull(
             relay.speed?.let { stringResource(R.string.throughput, it / 1_000_000.0) },
-            latencyLabel("TCP", latency?.tcp, latency != null).takeIf { relay.tcp != null && !udpOnly },
-            latencyLabel("UDP", latency?.udp, latency != null).takeIf { relay.udp },
+            latencyLabel("TCP", latency?.tcp, latency != null).takeIf { relay.tcp != null && sort != Sort.UDP },
+            latencyLabel("UDP", latency?.udp, latency != null).takeIf { relay.udp && sort != Sort.TCP },
         )
         Text(details.joinToString("  ·  "), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.primary)

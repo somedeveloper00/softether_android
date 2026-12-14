@@ -25,6 +25,7 @@ import org.softether.android.directory.GateRepository
 import org.softether.android.directory.Relay
 import org.softether.android.directory.RelayLatency
 import org.softether.android.directory.RelayProbe
+import org.softether.android.directory.TcpRelayProbe
 import java.util.Locale
 
 internal enum class Sort(@StringRes val title: Int, val order: Comparator<Relay>) {
@@ -33,7 +34,10 @@ internal enum class Sort(@StringRes val title: Int, val order: Comparator<Relay>
     PING(R.string.sort_ping, compareBy(nullsLast(naturalOrder<Int>())) { it.ping }),
     SPEED(R.string.sort_speed, compareBy(nullsLast(reverseOrder<Long>())) { it.speed }),
     SESSIONS(R.string.sort_sessions, compareBy(nullsLast(naturalOrder<Int>())) { it.sessions }),
-    UDP(R.string.sort_udp, compareBy { it.host }),
+    TCP(R.string.sort_tcp, compareBy { it.host }),
+    UDP(R.string.sort_udp, compareBy { it.host });
+
+    val responsiveOnly get() = this == TCP || this == UDP
 }
 
 internal data class BrowserState(
@@ -52,17 +56,17 @@ internal class BrowserModel(application: Application) : AndroidViewModel(applica
     private val liveLatency = MutableStateFlow<Map<String, RelayLatency>>(emptyMap())
     val latency = liveLatency.asStateFlow()
     val sort = MutableStateFlow(Sort.entries.firstOrNull { it.name == settings.getString("sort", "") } ?: Sort.SCORE)
-    val udpProgress = MutableStateFlow<Pair<Int, Int>?>(null)
-    private val udpResults = MutableStateFlow<Map<Relay, Long>>(emptyMap())
-    val relays = combine(browser, query, sort, displayLocale, udpResults) { state, text, order, locale, results ->
+    val probeProgress = MutableStateFlow<Pair<Int, Int>?>(null)
+    private val probeResults = MutableStateFlow<Map<Relay, Long>>(emptyMap())
+    val relays = combine(browser, query, sort, displayLocale, probeResults) { state, text, order, locale, results ->
         val term = text.trim()
         state.snapshot?.relays.orEmpty().asSequence()
-            .filter { order != Sort.UDP || it in results }
+            .filter { !order.responsiveOnly || it in results }
             .filter {
                 it.host.contains(term, true) || it.country.contains(term, true) || it.ip.contains(term) ||
                     it.displayCountry(locale).contains(term, true)
             }
-            .sortedWith(if (order == Sort.UDP) compareBy<Relay> { results[it] }.thenBy { it.ip }
+            .sortedWith(if (order.responsiveOnly) compareBy<Relay> { results[it] }.thenBy { it.ip }
                 else order.order.thenBy { it.host }.thenBy { it.ip })
             .toList()
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -81,32 +85,45 @@ internal class BrowserModel(application: Application) : AndroidViewModel(applica
     }
 
     fun sortBy(order: Sort) {
+        if (sort.value != order) probeResults.value = emptyMap()
         sort.value = order
         settings.edit().putString("sort", order.name).apply()
     }
 
     fun isBuiltInMirror(url: String) = repository.isBuiltInMirror(url)
 
-    suspend fun findUdpRelays() {
-        val candidates = browser.value.snapshot?.relays.orEmpty().filter { it.udpPort != null }
+    suspend fun findResponsiveRelays(order: Sort) {
+        val tcp = order == Sort.TCP
+        val certificates = getApplication<Application>().getSharedPreferences("relay-certificates", 0)
+        val candidates = browser.value.snapshot?.relays.orEmpty().filter {
+            if (tcp) it.tcp != null else it.udpPort != null
+        }
         val results = mutableMapOf<Relay, Long>()
         var checked = 0
         liveLatency.value = emptyMap()
-        udpResults.value = emptyMap()
-        udpProgress.value = 0 to candidates.size
+        probeResults.value = emptyMap()
+        probeProgress.value = 0 to candidates.size
         try {
             for (batch in candidates.chunked(12)) {
                 val replies = coroutineScope {
-                    batch.map { relay -> async { relay to RelayProbe.directUdp(relay) } }.awaitAll()
+                    batch.map { relay ->
+                        async {
+                            val ms = if (tcp) TcpRelayProbe.measure(relay, certificates.getString(relay.ip, null))
+                                else RelayProbe.directUdp(relay)
+                            relay to ms
+                        }
+                    }.awaitAll()
                 }
                 for ((relay, ms) in replies) if (ms != null) results[relay] = ms
-                liveLatency.value = results.entries.associate { it.key.ip to RelayLatency(null, it.value) }
-                udpResults.value = results.toMap()
+                liveLatency.value = results.entries.associate { (relay, ms) ->
+                    relay.ip to if (tcp) RelayLatency(ms, null) else RelayLatency(null, ms)
+                }
+                probeResults.value = results.toMap()
                 checked += batch.size
-                udpProgress.value = checked to candidates.size
+                probeProgress.value = checked to candidates.size
             }
         } finally {
-            udpProgress.value = null
+            probeProgress.value = null
         }
     }
 

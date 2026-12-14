@@ -136,4 +136,7 @@
     <string name="sort_udp">UDP 有回應</string>
     <string name="udp_checking">正在檢查 UDP 直連 · %1$d / %2$d</string>
     <string name="udp_empty">UDP 直連無回應。請重新整理後再試。</string>
+    <string name="sort_tcp">TCP 有回應</string>
+    <string name="tcp_checking">正在檢查 SoftEther TCP · %1$d / %2$d</string>
+    <string name="tcp_empty">SoftEther TCP 無回應。請重新整理後再試。</string>
 </resources>

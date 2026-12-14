@@ -136,4 +136,7 @@
     <string name="sort_udp">Responsive UDP relays</string>
     <string name="udp_checking">Checking direct UDP · %1$d of %2$d</string>
     <string name="udp_empty">No direct UDP replies. Refresh to try again.</string>
+    <string name="sort_tcp">Responsive TCP relays</string>
+    <string name="tcp_checking">Checking SoftEther TCP · %1$d of %2$d</string>
+    <string name="tcp_empty">No SoftEther TCP replies. Refresh to try again.</string>
 </resources>

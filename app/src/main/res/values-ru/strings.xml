@@ -136,4 +136,7 @@
     <string name="sort_udp">С ответом по UDP</string>
     <string name="udp_checking">Проверка прямого UDP · %1$d из %2$d</string>
     <string name="udp_empty">Нет ответов по прямому UDP. Обновите список для повтора.</string>
+    <string name="sort_tcp">С ответом по TCP</string>
+    <string name="tcp_checking">Проверка SoftEther TCP · %1$d из %2$d</string>
+    <string name="tcp_empty">Нет ответов по SoftEther TCP. Обновите список для повтора.</string>
 </resources>

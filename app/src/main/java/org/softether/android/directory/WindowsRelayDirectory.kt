@@ -67,7 +67,7 @@ internal object WindowsRelayDirectory {
             val key = MessageDigest.getInstance("SHA-1").digest(file.copyOfRange(240, 260))
             val cipher = Cipher.getInstance("RC4")
             cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "RC4"))
-            val envelope = fields(cipher.doFinal(file, 260, file.size - 260),
+            val envelope = readPackFields(cipher.doFinal(file, 260, file.size - 260),
                 setOf("data", "timestamp", "sign", "data_size", "compressed"))
             fun single(name: String) = requireNotNull(envelope[name]?.singleOrNull())
             val data = single("data")
@@ -102,7 +102,7 @@ internal object WindowsRelayDirectory {
     }
 
     private fun relays(data: ByteArray): List<Relay> {
-        val rows = fields(data, setOf("NumHosts", "IP", "Fqdn", "UdpPort", "CountryFull", "CountryShort",
+        val rows = readPackFields(data, setOf("NumHosts", "IP", "Fqdn", "UdpPort", "CountryFull", "CountryShort",
             "SslPorts", "NumClients", "Score", "SpeedToJapan", "PingToJapan"))
         val count = integer(requireNotNull(rows["NumHosts"]?.singleOrNull()))
         require(count in 1..4096)
@@ -125,39 +125,5 @@ internal object WindowsRelayDirectory {
     private fun integer(bytes: ByteArray): Int {
         require(bytes.size == 4)
         return ByteBuffer.wrap(bytes).int
-    }
-
-    // SoftEther PACK stores a column as a type and a sequence of length-prefixed or fixed-width values.
-    private fun fields(bytes: ByteArray, wanted: Set<String>): Map<String, List<ByteArray>> {
-        val input = ByteBuffer.wrap(bytes)
-        fun nextInt(): Int {
-            require(input.remaining() >= 4)
-            return input.int
-        }
-        fun take(size: Int): ByteArray {
-            require(size in 0..input.remaining())
-            return ByteArray(size).also(input::get)
-        }
-        return buildMap {
-            repeat(nextInt().also { require(it in 1..256) }) {
-                val name = take(nextInt().also { require(it in 2..256) } - 1).decodeToString()
-                val type = nextInt()
-                val count = nextInt()
-                require(count in 1..4096)
-                val values = if (name in wanted) ArrayList<ByteArray>(count) else null
-                repeat(count) {
-                    val length = when (type) {
-                        0 -> 4
-                        4 -> 8
-                        1, 2, 3 -> nextInt()
-                        else -> throw IllegalArgumentException("Unknown PACK value type")
-                    }
-                    require(length in 0..input.remaining())
-                    if (values == null) input.position(input.position() + length) else values.add(take(length))
-                }
-                if (values != null) require(put(name, values) == null)
-            }
-            require(!input.hasRemaining())
-        }
     }
 }
