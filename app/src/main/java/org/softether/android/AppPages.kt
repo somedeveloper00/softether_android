@@ -48,12 +48,21 @@ internal enum class AppPage { RELAYS, CONFIG, ABOUT }
 @Composable
 internal fun ConfigPage(
     selected: AppLanguage,
+    handedness: Handedness,
     killSwitchEnabled: Boolean?,
-    choose: (AppLanguage) -> Unit,
+    chooseLanguage: (AppLanguage) -> Unit,
+    chooseHandedness: (Handedness) -> Unit,
     configureKillSwitch: () -> Unit,
     back: () -> Unit,
 ) {
-    AppPageLayout(R.string.config, back) {
+    AppPageLayout(R.string.config, handedness, back) {
+        Text(stringResource(R.string.handedness), style = MaterialTheme.typography.titleMedium)
+        Column(Modifier.selectableGroup()) {
+            for (hand in Handedness.entries) {
+                SettingOption(hand == handedness, { chooseHandedness(hand) }, stringResource(hand.title))
+            }
+        }
+        HorizontalDivider()
         Text(stringResource(R.string.kill_switch), style = MaterialTheme.typography.titleMedium)
         val status = when (killSwitchEnabled) {
             true -> R.string.kill_switch_enabled
@@ -62,23 +71,31 @@ internal fun ConfigPage(
         }
         Text(stringResource(status), style = MaterialTheme.typography.bodyMedium)
         Text(stringResource(R.string.kill_switch_description), style = MaterialTheme.typography.bodyMedium)
-        TextButton(onClick = configureKillSwitch) { Text(stringResource(R.string.open_vpn_settings)) }
+        HandedActions(handedness) {
+            TextButton(onClick = configureKillSwitch) { Text(stringResource(R.string.open_vpn_settings)) }
+        }
         HorizontalDivider()
         Text(stringResource(R.string.language), style = MaterialTheme.typography.titleMedium)
         Column(Modifier.selectableGroup()) {
             for (language in AppLanguage.entries) {
-                Row(
-                    modifier = Modifier.fillMaxWidth()
-                        .selectable(language == selected, role = Role.RadioButton, onClick = { choose(language) })
-                        .padding(vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    RadioButton(selected = language == selected, onClick = null)
-                    Text(if (language == AppLanguage.SYSTEM) stringResource(R.string.language_system) else language.selfName)
-                }
+                SettingOption(language == selected, { chooseLanguage(language) },
+                    if (language == AppLanguage.SYSTEM) stringResource(R.string.language_system) else language.selfName)
             }
         }
+    }
+}
+
+@Composable
+private fun SettingOption(selected: Boolean, onClick: () -> Unit, label: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .selectable(selected, role = Role.RadioButton, onClick = onClick)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(label)
     }
 }
 
@@ -103,6 +120,7 @@ private enum class BundledNotice(@StringRes val title: Int, val asset: String) {
 
 @Composable
 internal fun AboutPage(
+    handedness: Handedness,
     updatesSupported: Boolean,
     update: UpdateState,
     checkForUpdate: () -> Unit,
@@ -122,7 +140,7 @@ internal fun AboutPage(
             }
         }
         key(selected) {
-            AppPageLayout(selected.title, { notice = null }) {
+            AppPageLayout(selected.title, handedness, { notice = null }) {
                 Text(body, style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -140,26 +158,32 @@ internal fun AboutPage(
             scope.launch { snackbar.showSnackbar(linkUnavailable) }
         }
     }
-    AppPageLayout(R.string.about, back, snackbar) {
+    AppPageLayout(R.string.about, handedness, back, snackbar) {
         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
         Text(stringResource(R.string.update_installed_version, BuildConfig.VERSION_NAME))
         if (updatesSupported) {
-            UpdateControls(update, checkForUpdate, showUpdate)
+            UpdateControls(handedness, update, checkForUpdate, showUpdate)
         }
         Text(stringResource(R.string.written_by), style = MaterialTheme.typography.bodyLarge)
         Text(stringResource(R.string.about_vpngate_credit), style = MaterialTheme.typography.bodyMedium)
-        TextButton(onClick = { openLink(VPN_GATE_OVERVIEW) }) { Text(stringResource(R.string.about_vpngate_website)) }
+        HandedActions(handedness) {
+            TextButton(onClick = { openLink(VPN_GATE_OVERVIEW) }) { Text(stringResource(R.string.about_vpngate_website)) }
+        }
         Text(stringResource(R.string.frameworks_and_licenses), style = MaterialTheme.typography.titleMedium)
         for (library in libraryNotices) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(library.name, style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(library.role), style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = { openLink(library.url) }) { Text(library.license) }
+                HandedActions(handedness) {
+                    TextButton(onClick = { openLink(library.url) }) { Text(library.license) }
+                }
             }
             HorizontalDivider()
         }
         for (item in BundledNotice.entries) {
-            TextButton(onClick = { notice = item }) { Text(stringResource(item.title)) }
+            HandedActions(handedness) {
+                TextButton(onClick = { notice = item }) { Text(stringResource(item.title)) }
+            }
         }
     }
 }
@@ -168,22 +192,24 @@ internal fun AboutPage(
 @Composable
 private fun AppPageLayout(
     @StringRes title: Int,
+    handedness: Handedness,
     back: () -> Unit,
     snackbar: SnackbarHostState? = null,
     content: @Composable () -> Unit,
 ) {
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(title)) },
-                navigationIcon = { TextButton(onClick = back) { Text(stringResource(R.string.back)) } },
-            )
-        },
+        topBar = { TopAppBar(title = { Text(stringResource(title)) }) },
         snackbarHost = { if (snackbar != null) SnackbarHost(snackbar) },
     ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) { content() }
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) { content() }
+            HorizontalDivider()
+            HandedActions(handedness, Modifier.padding(horizontal = 8.dp)) {
+                TextButton(onClick = back) { Text(stringResource(R.string.back)) }
+            }
+        }
     }
 }

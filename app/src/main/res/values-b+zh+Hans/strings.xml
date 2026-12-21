@@ -4,6 +4,10 @@
     <string name="about">关于</string>
     <string name="config">设置</string>
     <string name="back">返回</string>
+    <string name="handedness">常用手</string>
+    <string name="handedness_prompt">您通常用哪只手拿手机？按钮会移到更靠近该手的一侧。您可以在设置中更改。</string>
+    <string name="handedness_left">左手</string>
+    <string name="handedness_right">右手</string>
     <string name="language">语言</string>
     <string name="language_system">使用系统语言</string>
     <string name="kill_switch">VPN 断网保护</string>

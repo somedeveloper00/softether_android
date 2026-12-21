@@ -41,14 +41,14 @@ import org.softether.android.speedtest.SpeedTestStage
 import org.softether.android.speedtest.SpeedTestStatus
 
 @Composable
-internal fun SpeedTestAction() {
+internal fun SpeedTestAction(handedness: Handedness) {
     var showDialog by remember { mutableStateOf(false) }
     TextButton(onClick = { showDialog = true }) { Text(stringResource(R.string.speed_test)) }
-    if (showDialog) SpeedTestDialog(onDismiss = { showDialog = false })
+    if (showDialog) SpeedTestDialog(handedness, onDismiss = { showDialog = false })
 }
 
 @Composable
-private fun SpeedTestDialog(onDismiss: () -> Unit) {
+private fun SpeedTestDialog(handedness: Handedness, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val controller = remember(context, scope) {
@@ -90,17 +90,15 @@ private fun SpeedTestDialog(onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            if (status is SpeedTestStatus.Running) {
-                TextButton(onClick = controller::cancel) { Text(stringResource(R.string.cancel)) }
-            } else {
-                TextButton(onClick = controller::start) {
-                    Text(stringResource(if (status == SpeedTestStatus.Ready) R.string.speed_test_start else R.string.speed_test_retry))
+            HandedActions(handedness) {
+                if (status is SpeedTestStatus.Running) {
+                    TextButton(onClick = controller::cancel) { Text(stringResource(R.string.cancel)) }
+                } else {
+                    TextButton(onClick = close) { Text(stringResource(R.string.speed_test_close)) }
+                    TextButton(onClick = controller::start) {
+                        Text(stringResource(if (status == SpeedTestStatus.Ready) R.string.speed_test_start else R.string.speed_test_retry))
+                    }
                 }
-            }
-        },
-        dismissButton = {
-            if (status !is SpeedTestStatus.Running) {
-                TextButton(onClick = close) { Text(stringResource(R.string.speed_test_close)) }
             }
         },
     )

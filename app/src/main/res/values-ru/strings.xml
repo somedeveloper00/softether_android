@@ -4,6 +4,10 @@
     <string name="about">О приложении</string>
     <string name="config">Настройки</string>
     <string name="back">Назад</string>
+    <string name="handedness">Удобная рука</string>
+    <string name="handedness_prompt">В какой руке вы обычно держите телефон? Кнопки переместятся ближе к этой стороне. Выбор можно изменить в настройках.</string>
+    <string name="handedness_left">Левая рука</string>
+    <string name="handedness_right">Правая рука</string>
     <string name="language">Язык</string>
     <string name="language_system">Использовать язык системы</string>
     <string name="kill_switch">Блокировка трафика</string>

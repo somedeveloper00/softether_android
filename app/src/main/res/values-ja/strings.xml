@@ -4,6 +4,10 @@
     <string name="about">このアプリについて</string>
     <string name="config">設定</string>
     <string name="back">戻る</string>
+    <string name="handedness">スマートフォンを持つ手</string>
+    <string name="handedness_prompt">普段どちらの手でスマートフォンを持ちますか？ボタンが選んだ側に寄ります。この選択は設定で変更できます。</string>
+    <string name="handedness_left">左手</string>
+    <string name="handedness_right">右手</string>
     <string name="language">言語</string>
     <string name="language_system">システムの言語を使用</string>
     <string name="kill_switch">キルスイッチ</string>

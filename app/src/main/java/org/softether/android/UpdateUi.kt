@@ -15,16 +15,18 @@ import org.softether.android.update.UpdatePhase
 import org.softether.android.update.UpdateState
 
 @Composable
-internal fun UpdateControls(state: UpdateState, check: () -> Unit, showUpdate: () -> Unit) {
+internal fun UpdateControls(handedness: Handedness, state: UpdateState, check: () -> Unit, showUpdate: () -> Unit) {
     if (state.phase != UpdatePhase.IDLE) Text(updateMessage(state))
-    if (state.release != null) {
-        TextButton(onClick = showUpdate) { Text(stringResource(R.string.update_view_changes)) }
+    HandedActions(handedness) {
+        if (state.release != null) {
+            TextButton(onClick = showUpdate) { Text(stringResource(R.string.update_view_changes)) }
+        }
+        TextButton(onClick = check, enabled = !state.busy) { Text(stringResource(R.string.update_check)) }
     }
-    TextButton(onClick = check, enabled = !state.busy) { Text(stringResource(R.string.update_check)) }
 }
 
 @Composable
-internal fun UpdatePrompt(state: UpdateState, open: () -> Unit, dismiss: () -> Unit) {
+internal fun UpdatePrompt(handedness: Handedness, state: UpdateState, open: () -> Unit, dismiss: () -> Unit) {
     val release = state.release ?: return
     AlertDialog(
         onDismissRequest = dismiss,
@@ -36,11 +38,11 @@ internal fun UpdatePrompt(state: UpdateState, open: () -> Unit, dismiss: () -> U
             }
         },
         confirmButton = {
-            TextButton(onClick = open) {
-                Text(stringResource(R.string.update_open_release))
+            HandedActions(handedness) {
+                TextButton(onClick = dismiss) { Text(stringResource(R.string.update_later)) }
+                TextButton(onClick = open) { Text(stringResource(R.string.update_open_release)) }
             }
         },
-        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.update_later)) } },
     )
 }
 

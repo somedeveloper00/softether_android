@@ -22,9 +22,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -60,7 +57,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
@@ -85,6 +81,7 @@ import java.util.Date
 
 class MainActivity : ComponentActivity() {
     private val model: BrowserModel by viewModels()
+    private val appearance: AppearanceModel by viewModels()
     private val updates: UpdateModel by viewModels()
     private var pending: Intent? = null
     private val consent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -115,6 +112,8 @@ class MainActivity : ComponentActivity() {
             }
             MaterialTheme(colorScheme = colors) {
                 val update by updates.state.collectAsStateWithLifecycle()
+                val savedHand by appearance.handedness.collectAsStateWithLifecycle()
+                val handedness = savedHand ?: Handedness.RIGHT
                 var page by rememberSaveable { mutableStateOf(AppPage.RELAYS) }
                 val savedPages = rememberSaveableStateHolder()
                 val back = { page = AppPage.RELAYS }
@@ -123,6 +122,7 @@ class MainActivity : ComponentActivity() {
                     AppPage.RELAYS -> savedPages.SaveableStateProvider(AppPage.RELAYS.name) {
                         Browser(
                             model = model,
+                            handedness = handedness,
                             connect = ::requestTunnel,
                             disconnect = { startService(VpnEngine.stopIntent(this)) },
                             pause = { startService(VpnEngine.pauseIntent(this)) },
@@ -131,11 +131,13 @@ class MainActivity : ComponentActivity() {
                             navigate = { page = it },
                         )
                     }
-                    AppPage.CONFIG -> Config(back)
-                    AppPage.ABOUT -> AboutPage(updates.supported, update, updates::check, updates::showPrompt, back)
+                    AppPage.CONFIG -> Config(handedness, back)
+                    AppPage.ABOUT -> AboutPage(handedness, updates.supported, update, updates::check, updates::showPrompt, back)
                 }
-                if (update.showPrompt) {
-                    UpdatePrompt(update, ::openUpdateLink, updates::dismissPrompt)
+                if (savedHand == null) {
+                    HandednessPrompt(appearance::chooseHandedness)
+                } else if (update.showPrompt) {
+                    UpdatePrompt(handedness, update, ::openUpdateLink, updates::dismissPrompt)
                 }
             }
         }
@@ -154,7 +156,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun Config(back: () -> Unit) {
+    private fun Config(handedness: Handedness, back: () -> Unit) {
         var killSwitchEnabled by remember { mutableStateOf<Boolean?>(null) }
         LifecycleResumeEffect(Unit) {
             killSwitchEnabled = null
@@ -172,13 +174,21 @@ class MainActivity : ComponentActivity() {
             bindService(VpnEngine.killSwitchStatusIntent(this@MainActivity), connection, Context.BIND_AUTO_CREATE)
             onPauseOrDispose { unbindService(connection) }
         }
-        ConfigPage(AppLanguage.selected(this), killSwitchEnabled, { choice ->
-            if (choice != AppLanguage.selected(this)) {
-                choice.save(this)
-                VpnWidget.refresh(this)
-                recreate()
-            }
-        }, ::configureKillSwitch, back)
+        ConfigPage(
+            selected = AppLanguage.selected(this),
+            handedness = handedness,
+            killSwitchEnabled = killSwitchEnabled,
+            chooseLanguage = { choice ->
+                if (choice != AppLanguage.selected(this)) {
+                    choice.save(this)
+                    VpnWidget.refresh(this)
+                    recreate()
+                }
+            },
+            chooseHandedness = appearance::chooseHandedness,
+            configureKillSwitch = ::configureKillSwitch,
+            back = back,
+        )
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -239,6 +249,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun Browser(
     model: BrowserModel,
+    handedness: Handedness,
     connect: (Relay, Transport) -> Unit,
     disconnect: () -> Unit,
     pause: () -> Unit,
@@ -276,45 +287,11 @@ private fun Browser(
     var moreMenu by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Relay?>(null) }
 
-    Scaffold(topBar = {
-        TopAppBar(title = { Text("VPN Gate", maxLines = 1) }, actions = {
-            Box {
-                TextButton(onClick = { sortMenu = true }) { Text(stringResource(R.string.sort)) }
-                DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                    Sort.entries.forEach { option ->
-                        DropdownMenuItem(text = {
-                            val label = stringResource(option.title)
-                            Text(if (option == sort) stringResource(R.string.sort_selected, label) else label)
-                        },
-                            onClick = { model.sortBy(option); sortMenu = false })
-                    }
-                }
-            }
-            TextButton(onClick = model::refresh, enabled = !browser.refreshing) { Text(stringResource(R.string.refresh)) }
-            Box {
-                TextButton(onClick = { moreMenu = true }) { Text(stringResource(R.string.more)) }
-                DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.config)) }, onClick = {
-                        moreMenu = false
-                        navigate(AppPage.CONFIG)
-                    })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.about)) }, onClick = {
-                        moreMenu = false
-                        navigate(AppPage.ABOUT)
-                    })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.report_bug)) }, onClick = {
-                        moreMenu = false
-                        report()
-                    })
-                }
-            }
-        })
-    }) { padding ->
+    Scaffold(topBar = { TopAppBar(title = { Text("VPN Gate", maxLines = 1) }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             OutlinedTextField(value = query, onValueChange = { model.query.value = it },
                 label = { Text(stringResource(R.string.search_relays)) }, singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-            SessionStrip(session, disconnect, pause, resume)
             val source = browser.snapshot?.source
             val mirror = source?.source?.takeUnless { it == "https://www.vpngate.net/en/" || model.isBuiltInMirror(it) }
             if (source != null) {
@@ -329,12 +306,8 @@ private fun Browser(
             }
             if (browser.refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (browser.failed) {
-                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(if (source == null) R.string.directory_unavailable else R.string.directory_cached),
-                        Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    TextButton(onClick = model::refresh) { Text(stringResource(R.string.retry)) }
-                }
+                Text(stringResource(if (source == null) R.string.directory_unavailable else R.string.directory_cached),
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
             }
             HorizontalDivider()
             if (sort.responsiveOnly && !browser.refreshing && source != null) {
@@ -375,6 +348,41 @@ private fun Browser(
                 }
             }
             BuildFooter()
+            SessionStrip(handedness, session, disconnect, pause, resume)
+            HorizontalDivider()
+            HandedActions(handedness, Modifier.padding(horizontal = 8.dp)) {
+                Box {
+                    TextButton(onClick = { sortMenu = true }) { Text(stringResource(R.string.sort)) }
+                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                        Sort.entries.forEach { option ->
+                            DropdownMenuItem(text = {
+                                val label = stringResource(option.title)
+                                Text(if (option == sort) stringResource(R.string.sort_selected, label) else label)
+                            }, onClick = { model.sortBy(option); sortMenu = false })
+                        }
+                    }
+                }
+                TextButton(onClick = model::refresh, enabled = !browser.refreshing) {
+                    Text(stringResource(if (browser.failed) R.string.retry else R.string.refresh))
+                }
+                Box {
+                    TextButton(onClick = { moreMenu = true }) { Text(stringResource(R.string.more)) }
+                    DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.config)) }, onClick = {
+                            moreMenu = false
+                            navigate(AppPage.CONFIG)
+                        })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.about)) }, onClick = {
+                            moreMenu = false
+                            navigate(AppPage.ABOUT)
+                        })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.report_bug)) }, onClick = {
+                            moreMenu = false
+                            report()
+                        })
+                    }
+                }
+            }
         }
     }
 
@@ -386,17 +394,19 @@ private fun Browser(
                 Text(relay.host.ifBlank { relay.ip })
                 if (relay.host.isNotBlank()) Text(relay.ip, style = MaterialTheme.typography.bodySmall)
                 if (relay.logging.isNotBlank()) Text(stringResource(R.string.relay_logging, relay.logging))
-                if (relay.tcp != null) {
-                    TextButton(onClick = {
-                        selected = null
-                        connect(relay, Transport.TCP)
-                    }) { Text(stringResource(R.string.connect_tcp)) }
-                }
-                if (relay.udp) {
-                    TextButton(onClick = {
-                        selected = null
-                        connect(relay, Transport.UDP)
-                    }) { Text(stringResource(R.string.connect_udp)) }
+                HandedActions(handedness) {
+                    if (relay.tcp != null) {
+                        TextButton(onClick = {
+                            selected = null
+                            connect(relay, Transport.TCP)
+                        }) { Text(stringResource(R.string.connect_tcp)) }
+                    }
+                    if (relay.udp) {
+                        TextButton(onClick = {
+                            selected = null
+                            connect(relay, Transport.UDP)
+                        }) { Text(stringResource(R.string.connect_udp)) }
+                    }
                 }
                 Spacer(Modifier.height(16.dp))
             }
@@ -424,9 +434,14 @@ private fun BuildFooter() {
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SessionStrip(state: TunnelState, disconnect: () -> Unit, pause: () -> Unit, resume: () -> Unit) {
+private fun SessionStrip(
+    handedness: Handedness,
+    state: TunnelState,
+    disconnect: () -> Unit,
+    pause: () -> Unit,
+    resume: () -> Unit,
+) {
     if (!state.active && state.error == null) return
     Surface(color = MaterialTheme.colorScheme.secondaryContainer,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -435,28 +450,26 @@ private fun SessionStrip(state: TunnelState, disconnect: () -> Unit, pause: () -
             R.string.session_status, stringResource(state.phase.labelRes),
             stringResource(R.string.relay_transport, state.server, state.transport.toString()),
         )
-        if (state.active && (state.phase == TunnelPhase.CONNECTED || state.phase == TunnelPhase.PAUSED)) {
-            Column(Modifier.padding(start = 12.dp, end = 4.dp, top = 12.dp)) {
-                Text(status, style = MaterialTheme.typography.bodyMedium)
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Column(Modifier.padding(top = 8.dp)) {
+            Text(status, Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodyMedium)
+            if (state.active && state.phase != TunnelPhase.DISCONNECTING) {
+                HandedActions(handedness, Modifier.padding(horizontal = 4.dp)) {
                     if (state.phase == TunnelPhase.CONNECTED) {
-                        SpeedTestAction()
+                        SpeedTestAction(handedness)
                         TextButton(onClick = pause) { Text(stringResource(R.string.pause_vpn)) }
-                    } else {
+                    } else if (state.phase == TunnelPhase.PAUSED) {
                         TextButton(onClick = resume) { Text(stringResource(R.string.resume_vpn)) }
                     }
-                    TextButton(onClick = disconnect) { Text(stringResource(R.string.disconnect)) }
-                }
-            }
-        } else {
-            Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(status, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                if (state.active && state.phase != TunnelPhase.DISCONNECTING) {
                     TextButton(onClick = disconnect) {
-                        Text(stringResource(if (state.phase == TunnelPhase.PAUSING) R.string.disconnect else R.string.cancel))
+                        val label = when (state.phase) {
+                            TunnelPhase.CONNECTED, TunnelPhase.PAUSED, TunnelPhase.PAUSING -> R.string.disconnect
+                            else -> R.string.cancel
+                        }
+                        Text(stringResource(label))
                     }
                 }
+            } else {
+                Spacer(Modifier.height(8.dp))
             }
         }
     }

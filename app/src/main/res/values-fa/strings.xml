@@ -4,6 +4,10 @@
     <string name="about">درباره</string>
     <string name="config">تنظیمات</string>
     <string name="back">بازگشت</string>
+    <string name="handedness">دست ترجیحی</string>
+    <string name="handedness_prompt">معمولاً گوشی را با کدام دست نگه می‌دارید؟ دکمه‌ها به همان سمت نزدیک‌تر می‌شوند. می‌توانید این انتخاب را در تنظیمات تغییر دهید.</string>
+    <string name="handedness_left">دست چپ</string>
+    <string name="handedness_right">دست راست</string>
     <string name="language">زبان</string>
     <string name="language_system">استفاده از زبان سیستم</string>
     <string name="kill_switch">قطع اضطراری اینترنت</string>

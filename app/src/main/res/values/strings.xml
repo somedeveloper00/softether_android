@@ -2,8 +2,12 @@
 <resources>
     <string name="app_name">SoftEther VPN Gate</string>
     <string name="about">About</string>
-    <string name="config">Config</string>
+    <string name="config">Settings</string>
     <string name="back">Back</string>
+    <string name="handedness">Preferred hand</string>
+    <string name="handedness_prompt">Which hand do you usually hold your phone with? Buttons will move closer to that side. You can change this in Settings.</string>
+    <string name="handedness_left">Left hand</string>
+    <string name="handedness_right">Right hand</string>
     <string name="language">Language</string>
     <string name="language_system">Use system language</string>
     <string name="kill_switch">Kill switch</string>
