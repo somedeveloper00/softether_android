@@ -20,7 +20,10 @@ internal object NatTraversal {
     private const val OPERATION = "nat_t_connect_request"
     private const val REGISTRY_DOMAIN = "softether-network.net."
     private const val ALTERNATE_REGISTRY_DOMAIN = "uxcom.jp."
+    const val CONNECT_TIMEOUT_MS = 12_000
     private val random = SecureRandom()
+
+    data class Endpoint(val address: InetSocketAddress, val sameLan: Boolean)
 
     open class Failure(message: String, val retryOtherRegistry: Boolean = false) : IOException(message)
     class NoEndpoint : Failure("The SoftEther UDP registry has no endpoint for this relay.", retryOtherRegistry = true)
@@ -31,9 +34,15 @@ internal object NatTraversal {
         timeoutMs: Int,
         checkActive: () -> Unit = {},
         resolve: (String) -> InetSocketAddress = { resolveRegistry(it, InetAddress::getAllByName) },
-    ): InetSocketAddress {
-        return discover(DatagramTransport(socket), relay, timeoutMs, checkActive, resolve)
-    }
+    ): InetSocketAddress = discoverEndpoint(socket, relay, timeoutMs, checkActive, resolve).address
+
+    fun discoverEndpoint(
+        socket: DatagramSocket,
+        relay: InetAddress,
+        timeoutMs: Int,
+        checkActive: () -> Unit = {},
+        resolve: (String) -> InetSocketAddress = { resolveRegistry(it, InetAddress::getAllByName) },
+    ): Endpoint = discoverEndpoint(DatagramTransport(socket), relay, timeoutMs, checkActive, resolve)
 
     fun discover(
         socket: UdpTransport,
@@ -41,7 +50,15 @@ internal object NatTraversal {
         timeoutMs: Int,
         checkActive: () -> Unit,
         resolve: (String) -> InetSocketAddress,
-    ): InetSocketAddress {
+    ): InetSocketAddress = discoverEndpoint(socket, relay, timeoutMs, checkActive, resolve).address
+
+    fun discoverEndpoint(
+        socket: UdpTransport,
+        relay: InetAddress,
+        timeoutMs: Int,
+        checkActive: () -> Unit,
+        resolve: (String) -> InetSocketAddress,
+    ): Endpoint {
         checkActive()
         val stable = registryHostname(relay)
         try {
@@ -57,7 +74,7 @@ internal object NatTraversal {
     private fun queryRegistry(
         socket: UdpTransport, relay: InetAddress, registry: InetSocketAddress,
         timeoutMs: Int, checkActive: () -> Unit,
-    ): InetSocketAddress {
+    ): Endpoint {
         val address = requireNotNull(relay.hostAddress)
         val transaction = random.nextLong()
         var cookie = 0L
@@ -99,9 +116,14 @@ internal object NatTraversal {
                     ) {
                         throw Failure("The SoftEther UDP registry returned an invalid endpoint for this relay.")
                     }
-                    if (resultIp == address) return InetSocketAddress(relay, punchedPort ?: port)
+                    val sameLan = reply["same_lan"] == 1
+                    // The Windows client discards the registry socket for a same-LAN result.
+                    // Its punched port belongs to that old socket and must not be reused.
+                    if (resultIp == address) {
+                        return Endpoint(InetSocketAddress(relay, if (sameLan) port else punchedPort ?: port), sameLan)
+                    }
                     val octets = resultIp.split('.').map { it.toInt().toByte() }.toByteArray()
-                    return InetSocketAddress(InetAddress.getByAddress(octets), port)
+                    return Endpoint(InetSocketAddress(InetAddress.getByAddress(octets), port), sameLan)
                 }
                 if (reply["multi_candidates"] == 1) {
                     throw Failure("The SoftEther UDP registry found multiple servers at this relay's address.")

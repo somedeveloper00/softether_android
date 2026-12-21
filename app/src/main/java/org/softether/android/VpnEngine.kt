@@ -384,19 +384,32 @@ class VpnEngine : VpnService() {
         }
         var mappedPort: Int? = null
         val dialError = try {
-            NativeUdp.open(this, network).use { channel ->
-                val endpoint = NatTraversal.discover(
-                    channel, InetAddresses.parseNumericAddress(ip), 10_000,
+            val sameLanEndpoint = NativeUdp.open(this, network).use { channel ->
+                val discovered = NatTraversal.discoverEndpoint(
+                    channel, InetAddresses.parseNumericAddress(ip), NatTraversal.CONNECT_TIMEOUT_MS,
                     checkActive = {
                         if (stopped) throw ConnectionInterrupted("The VPN connection was cancelled.")
                         checkNetwork(underlying, network)
                     },
                     resolve = { NatTraversal.resolveRegistry(it, network::getAllByName) },
                 )
+                val endpoint = discovered.address
                 checkNetwork(underlying, network)
                 if (stopped) return
-                if (endpoint.address.hostAddress == ip) mappedPort = endpoint.port
-                NatUdpBridge(channel, endpoint).use { connect(NatUdpBridge.LOOPBACK, it.localPort, it) }
+                if (discovered.sameLan) {
+                    endpoint
+                } else {
+                    if (endpoint.address.hostAddress == ip) mappedPort = endpoint.port
+                    NatUdpBridge(channel, endpoint).use { connect(NatUdpBridge.LOOPBACK, it.localPort, it) }
+                    null
+                }
+            }
+            if (sameLanEndpoint != null) {
+                // Match NewRUDPClientNatT: a same-LAN result starts a direct R-UDP
+                // session on a new socket instead of retaining the registry mapping.
+                dialDirectUdp(
+                    requireNotNull(sameLanEndpoint.address.hostAddress), sameLanEndpoint.port, network, connect,
+                )
             }
             return
         } catch (failure: ConnectionInterrupted) {

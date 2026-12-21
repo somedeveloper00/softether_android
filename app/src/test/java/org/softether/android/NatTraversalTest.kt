@@ -131,6 +131,35 @@ class NatTraversalTest {
         }
     }
 
+    @Test fun usesFreshAdvertisedEndpointForSameLanResult() {
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            localSocket().use { registry ->
+                localSocket().use { client ->
+                    localSocket().use { punchedPort ->
+                        val task = executor.submit {
+                            val request = registry.packet()
+                            punchedPort.send(DatagramPacket(byteArrayOf(1), 1, request.socketAddress))
+                            registry.reply(request, mapOf(
+                                "opcode" to operation, "tran_id" to requireNotNull(requestFields(request)["tran_id"]),
+                                "ok" to 1, "result_ip" to loopback.hostAddress, "result_port" to 4567,
+                                "same_lan" to 1,
+                            ))
+                        }
+                        val endpoint = NatTraversal.discoverEndpoint(client, loopback, 3_000) {
+                            InetSocketAddress(loopback, registry.localPort)
+                        }
+                        assertTrue(endpoint.sameLan)
+                        assertEquals(InetSocketAddress(loopback, 4567), endpoint.address)
+                        task.get(3, TimeUnit.SECONDS)
+                    }
+                }
+            }
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
     @Test fun distinguishesRegistryRejectionFromTimeout() {
         val executor = Executors.newSingleThreadExecutor()
         try {

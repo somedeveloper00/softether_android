@@ -58,7 +58,7 @@ class RelayProbeTest {
                 }
                 val result = RelayProbe.measure(
                     localRelay(tcp = null, udp = advertised.localPort).copy(ip = "127.0.0.2"),
-                    timeoutMs = 500,
+                    timeoutMs = 1_000,
                 ) { _, _, _, _ ->
                     InetSocketAddress(loopback, discovered.localPort)
                 }

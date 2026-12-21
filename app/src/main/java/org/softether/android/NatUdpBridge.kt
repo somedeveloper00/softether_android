@@ -8,6 +8,10 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 
 // The pinned engine can dial a loopback port but cannot adopt an existing socket.
+// Preserve the NAT-T socket while the native core performs SoftEther's 39-byte
+// hello / signed-segment handshake. A short datagram can move the relay port only
+// before that signature confirms the session. Afterwards R-UDP passes through
+// unchanged: the native core owns ACKs, retransmission, keepalive and teardown.
 // The service owns the outer socket until both forwarding threads have stopped.
 internal class NatUdpBridge(
     private val remote: UdpTransport,
