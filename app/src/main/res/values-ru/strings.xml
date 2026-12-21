@@ -91,6 +91,8 @@
     <string name="latency_value">%1$s %2$d мс</string>
     <string name="latency_no_reply">%1$s без ответа</string>
     <string name="latency_pending">%1$s …</string>
+    <string name="ping">Пинг</string>
+    <string name="pinging">Проверка пинга…</string>
     <string name="throughput">%1$.1f Мбит/с</string>
     <string name="unknown_country">Страна неизвестна</string>
     <string name="error_mobile_changed">Мобильная сеть изменилась.</string>

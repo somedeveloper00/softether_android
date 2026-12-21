@@ -75,6 +75,8 @@
     <string name="latency_value">%1$s %2$d میلی‌ثانیه</string>
     <string name="latency_no_reply">%1$s بدون پاسخ</string>
     <string name="latency_pending">%1$s …</string>
+    <string name="ping">پینگ</string>
+    <string name="pinging">در حال پینگ…</string>
     <string name="throughput">%1$.1f مگابیت‌برثانیه</string>
     <string name="unknown_country">کشور نامشخص</string>
     <string name="error_mobile_changed">شبکهٔ تلفن همراه تغییر کرد.</string>

@@ -22,6 +22,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -52,12 +53,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -262,6 +262,7 @@ private fun Browser(
     val query by model.query.collectAsStateWithLifecycle()
     val sort by model.sort.collectAsStateWithLifecycle()
     val latency by model.latency.collectAsStateWithLifecycle()
+    val pinging by model.pinging.collectAsStateWithLifecycle()
     val probeProgress by model.probeProgress.collectAsStateWithLifecycle()
     val session by VpnEngine.state.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
@@ -269,18 +270,9 @@ private fun Browser(
     val locale = LocalConfiguration.current.locales[0]
     LaunchedEffect(locale) { model.displayLocale.value = locale }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val currentRelays by rememberUpdatedState(relays)
-    LaunchedEffect(lifecycle, model, list, sort, browser.refreshing, browser.snapshot?.source) {
+    LaunchedEffect(lifecycle, model, sort, browser.refreshing, browser.snapshot?.source) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            if (sort.responsiveOnly) {
-                if (!browser.refreshing) model.findResponsiveRelays(sort)
-                return@repeatOnLifecycle
-            }
-            model.measureVisible(snapshotFlow {
-                list.layoutInfo.visibleItemsInfo.mapNotNull { item ->
-                    currentRelays.getOrNull(item.index)?.takeIf { it.ip == item.key }
-                }
-            })
+            if (sort.responsiveOnly && !browser.refreshing) model.findResponsiveRelays(sort)
         }
     }
     var sortMenu by remember { mutableStateOf(false) }
@@ -343,7 +335,14 @@ private fun Browser(
                 }
             }, state = list) {
                 items(relays, key = { it.ip }) { relay ->
-                    RelayRow(relay, latency[relay.ip], sort, onClick = { selected = relay })
+                    RelayRow(
+                        relay = relay,
+                        latency = latency[relay.ip],
+                        pinging = relay.ip in pinging,
+                        sort = sort,
+                        onClick = { selected = relay },
+                        onPing = { model.ping(relay) },
+                    )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
@@ -476,18 +475,34 @@ private fun SessionStrip(
 }
 
 @Composable
-private fun RelayRow(relay: Relay, latency: RelayLatency?, sort: Sort, onClick: () -> Unit) {
+private fun RelayRow(
+    relay: Relay,
+    latency: RelayLatency?,
+    pinging: Boolean,
+    sort: Sort,
+    onClick: () -> Unit,
+    onPing: () -> Unit,
+) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(countryLabel(relay), style = MaterialTheme.typography.titleMedium)
         Text(relay.host.ifBlank { relay.ip }, style = MaterialTheme.typography.bodyMedium)
         val details = listOfNotNull(
             relay.speed?.let { stringResource(R.string.throughput, it / 1_000_000.0) },
-            latencyLabel("TCP", latency?.tcp, latency != null).takeIf { relay.tcp != null && sort != Sort.UDP },
-            latencyLabel("UDP", latency?.udp, latency != null).takeIf { relay.udp && sort != Sort.TCP },
+            latency?.let {
+                latencyLabel("TCP", it.tcp, true).takeIf { relay.tcp != null && sort != Sort.UDP }
+            },
+            latency?.let {
+                latencyLabel("UDP", it.udp, true).takeIf { relay.udp && sort != Sort.TCP }
+            },
         )
-        Text(details.joinToString("  ·  "), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.primary)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(details.joinToString("  ·  "), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary)
+            TextButton(onClick = onPing, enabled = !pinging) {
+                Text(stringResource(if (pinging) R.string.pinging else R.string.ping))
+            }
+        }
     }
 }
 

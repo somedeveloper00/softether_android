@@ -22,7 +22,7 @@ class RelayProbeTest {
                 val responder = async(Dispatchers.IO) {
                     udp.replyToHello()
                 }
-                val result = RelayProbe.measure(localRelay(tcp.localPort, udp.localPort))
+                val result = RelayProbe.measure(localRelay(tcp.localPort, udp.localPort), timeoutMs = 1_000)
                 responder.await()
                 assertNotNull(result.tcp)
                 assertNotNull(result.udp)
@@ -39,7 +39,7 @@ class RelayProbeTest {
                 val unrelated = ByteArray(80)
                 udp.send(DatagramPacket(unrelated, unrelated.size, request.socketAddress))
             }
-            val result = RelayProbe.measure(localRelay(tcp = null, udp = null)) { _, ip ->
+            val result = RelayProbe.measure(localRelay(tcp = null, udp = null), timeoutMs = 250) { _, ip, _, _ ->
                 InetSocketAddress(ip, udp.localPort)
             }
             responder.await()
@@ -56,7 +56,10 @@ class RelayProbeTest {
                     discovered.receive(DatagramPacket(ByteArray(39), 39)) // Simulate losing the first hello.
                     discovered.replyToHello()
                 }
-                val result = RelayProbe.measure(localRelay(tcp = null, udp = advertised.localPort).copy(ip = "127.0.0.2")) { _, _ ->
+                val result = RelayProbe.measure(
+                    localRelay(tcp = null, udp = advertised.localPort).copy(ip = "127.0.0.2"),
+                    timeoutMs = 500,
+                ) { _, _, _, _ ->
                     InetSocketAddress(loopback, discovered.localPort)
                 }
                 responder.await()

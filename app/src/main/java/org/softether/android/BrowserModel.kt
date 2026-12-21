@@ -1,7 +1,6 @@
 package org.softether.android
 
 import android.app.Application
-import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -10,13 +9,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -55,6 +51,8 @@ internal class BrowserModel(application: Application) : AndroidViewModel(applica
     val displayLocale = MutableStateFlow<Locale>(AppLanguage.localized(application).resources.configuration.locales[0])
     private val liveLatency = MutableStateFlow<Map<String, RelayLatency>>(emptyMap())
     val latency = liveLatency.asStateFlow()
+    private val activePings = MutableStateFlow<Set<String>>(emptySet())
+    val pinging = activePings.asStateFlow()
     val sort = MutableStateFlow(Sort.entries.firstOrNull { it.name == settings.getString("sort", "") } ?: Sort.SCORE)
     val probeProgress = MutableStateFlow<Pair<Int, Int>?>(null)
     private val probeResults = MutableStateFlow<Map<Relay, Long>>(emptyMap())
@@ -92,6 +90,23 @@ internal class BrowserModel(application: Application) : AndroidViewModel(applica
 
     fun isBuiltInMirror(url: String) = repository.isBuiltInMirror(url)
 
+    fun ping(relay: Relay) {
+        if (relay.ip in activePings.value) return
+        activePings.value += relay.ip
+        liveLatency.value -= relay.ip
+        viewModelScope.launch {
+            try {
+                liveLatency.value += relay.ip to RelayProbe.measure(relay)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                liveLatency.value += relay.ip to RelayLatency(null, null)
+            } finally {
+                activePings.value -= relay.ip
+            }
+        }
+    }
+
     suspend fun findResponsiveRelays(order: Sort) {
         val tcp = order == Sort.TCP
         val certificates = getApplication<Application>().getSharedPreferences("relay-certificates", 0)
@@ -124,21 +139,6 @@ internal class BrowserModel(application: Application) : AndroidViewModel(applica
             }
         } finally {
             probeProgress.value = null
-        }
-    }
-
-    suspend fun measureVisible(relays: Flow<List<Relay>>) {
-        relays.collectLatest { visible ->
-            liveLatency.value = liveLatency.value.filterKeys { ip -> visible.any { it.ip == ip } }
-            if (visible.isEmpty()) return@collectLatest
-            delay(150)
-            while (true) {
-                val started = SystemClock.elapsedRealtime()
-                liveLatency.value = coroutineScope {
-                    visible.map { relay -> async { relay.ip to RelayProbe.measure(relay) } }.awaitAll().toMap()
-                }
-                delay((10_000L - (SystemClock.elapsedRealtime() - started)).coerceAtLeast(0))
-            }
         }
     }
 

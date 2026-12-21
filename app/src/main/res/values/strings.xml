@@ -91,6 +91,8 @@
     <string name="latency_value">%1$s %2$d ms</string>
     <string name="latency_no_reply">%1$s No reply</string>
     <string name="latency_pending">%1$s …</string>
+    <string name="ping">Ping</string>
+    <string name="pinging">Pinging…</string>
     <string name="throughput">%1$.1f Mbps</string>
     <string name="unknown_country">Unknown country</string>
     <string name="error_mobile_changed">The mobile network changed.</string>

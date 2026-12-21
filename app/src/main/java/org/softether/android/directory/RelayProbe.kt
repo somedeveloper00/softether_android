@@ -4,7 +4,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -20,15 +23,20 @@ import org.softether.android.RudpHandshake
 internal data class RelayLatency(val tcp: Long?, val udp: Long?)
 
 internal object RelayProbe {
-    private const val TIMEOUT_MS = 1_800
+    private const val TIMEOUT_MS = 30_000
     private const val HELLO_RETRY_MS = 200L // SoftEther RUDP_RESEND_TIMER
     private val random = SecureRandom()
     @OptIn(ExperimentalCoroutinesApi::class)
     private val dispatcher = Dispatchers.IO.limitedParallelism(24)
 
-    suspend fun directUdp(relay: Relay): Long? = withContext(dispatcher) {
+    suspend fun directUdp(
+        relay: Relay,
+        timeoutMs: Int = TIMEOUT_MS,
+        checkActive: () -> Unit = {},
+    ): Long? = withContext(dispatcher) {
         val port = relay.udpPort ?: return@withContext null
-        measureUdp { InetSocketAddress(address(relay), port) }
+        val context = currentCoroutineContext()
+        measureUdp(timeoutMs, { context.ensureActive(); checkActive() }) { InetSocketAddress(address(relay), port) }
     }
 
     private fun address(relay: Relay) =
@@ -36,15 +44,25 @@ internal object RelayProbe {
 
     suspend fun measure(
         relay: Relay,
-        discoverUdp: (DatagramSocket, InetAddress) -> InetSocketAddress = { socket, ip ->
-            NatTraversal.discover(socket, ip, TIMEOUT_MS)
+        timeoutMs: Int = TIMEOUT_MS,
+        discoverUdp: (DatagramSocket, InetAddress, Int, () -> Unit) -> InetSocketAddress = { socket, ip, timeout, checkActive ->
+            NatTraversal.discover(socket, ip, timeout, checkActive)
         },
     ): RelayLatency = coroutineScope {
         val ip = address(relay)
-        val tcp = async(dispatcher) { relay.tcp?.let { tcp(ip, it) } }
+        val tcp = async(dispatcher) { relay.tcp?.let { tcp(ip, it, timeoutMs) } }
         val udp = async(dispatcher) {
             if (relay.udp) {
-                directUdp(relay) ?: measureUdp { discoverUdp(it, ip) }
+                val directTimeout = if (relay.udpPort == null) 0 else (timeoutMs / 2).coerceAtLeast(1)
+                val fallbackTimeout = (timeoutMs - directTimeout).coerceAtLeast(1)
+                withTimeoutOrNull(timeoutMs.toLong()) {
+                    val context = currentCoroutineContext()
+                    val checkActive = { context.ensureActive() }
+                    (if (directTimeout > 0) directUdp(relay, directTimeout, checkActive) else null)
+                        ?: measureUdp(fallbackTimeout, checkActive) {
+                            discoverUdp(it, ip, fallbackTimeout, checkActive)
+                        }
+                }
             } else {
                 null
             }
@@ -52,18 +70,23 @@ internal object RelayProbe {
         RelayLatency(tcp.await(), udp.await())
     }
 
-    private fun tcp(ip: InetAddress, port: Int): Long? = try {
+    private fun tcp(ip: InetAddress, port: Int, timeoutMs: Int): Long? = try {
         Socket().use {
             val started = nowMillis()
-            it.connect(InetSocketAddress(ip, port), TIMEOUT_MS)
+            it.connect(InetSocketAddress(ip, port), timeoutMs)
             (nowMillis() - started).coerceAtLeast(1)
         }
     } catch (_: IOException) {
         null
     }
 
-    private fun measureUdp(resolve: (DatagramSocket) -> InetSocketAddress): Long? = try {
+    private fun measureUdp(
+        timeoutMs: Int,
+        checkActive: () -> Unit = {},
+        resolve: (DatagramSocket) -> InetSocketAddress,
+    ): Long? = try {
         DatagramSocket().use { socket ->
+            checkActive()
             var endpoint = resolve(socket)
             // Verify the first segment against the nonce without sending VPN credentials.
             val hello = ByteArray(RudpHandshake.HELLO_SIZE).also(random::nextBytes)
@@ -72,8 +95,9 @@ internal object RelayProbe {
             val started = nowMillis()
             var nextHello = started
             val packet = DatagramPacket(ByteArray(4096), 4096)
-            val deadline = started + TIMEOUT_MS
+            val deadline = started + timeoutMs
             while (true) {
+                checkActive()
                 val now = nowMillis()
                 val remaining = deadline - now
                 if (remaining <= 0) throw SocketTimeoutException()
