@@ -81,13 +81,20 @@ import java.util.Date
 
 class MainActivity : ComponentActivity() {
     private val model: BrowserModel by viewModels()
+    private val autoConnect: AutoConnectModel by viewModels()
     private val appearance: AppearanceModel by viewModels()
     private val updates: UpdateModel by viewModels()
     private var pending: Intent? = null
+    private var pendingAutoConnect = false
     private val consent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val intent = pending
+        val startAuto = pendingAutoConnect
         pending = null
-        if (result.resultCode == RESULT_OK && intent != null) startTunnel(intent)
+        pendingAutoConnect = false
+        if (result.resultCode == RESULT_OK) {
+            if (intent != null) startTunnel(intent)
+            else if (startAuto) startAutoConnect()
+        }
     }
     private val killSwitchConsent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK) openVpnSettings()
@@ -102,6 +109,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         @Suppress("DEPRECATION")
         pending = savedInstanceState?.getParcelable("pending")
+        pendingAutoConnect = savedInstanceState?.getBoolean("pendingAutoConnect") == true
         setContent {
             val dark = isSystemInDarkTheme()
             val colors = when {
@@ -114,11 +122,26 @@ class MainActivity : ComponentActivity() {
                 val update by updates.state.collectAsStateWithLifecycle()
                 val savedHand by appearance.handedness.collectAsStateWithLifecycle()
                 val handedness = savedHand ?: Handedness.RIGHT
-                var page by rememberSaveable { mutableStateOf(AppPage.RELAYS) }
+                var page by rememberSaveable { mutableStateOf(AppPage.HOME) }
                 val savedPages = rememberSaveableStateHolder()
-                val back = { page = AppPage.RELAYS }
-                BackHandler(enabled = page != AppPage.RELAYS, onBack = back)
+                val backToHome = { page = AppPage.HOME }
+                val backToRelays = { page = AppPage.RELAYS }
+                BackHandler(enabled = page != AppPage.HOME) {
+                    page = when (page) {
+                        AppPage.HOME, AppPage.RELAYS -> AppPage.HOME
+                        AppPage.CONFIG, AppPage.ABOUT -> AppPage.RELAYS
+                    }
+                }
                 when (page) {
+                    AppPage.HOME -> SimpleHome(
+                        model = model,
+                        autoConnect = autoConnect,
+                        handedness = handedness,
+                        startAutoConnect = ::requestAutoConnect,
+                        disconnect = { startService(VpnEngine.stopIntent(this)) },
+                        resume = { startActivity(VpnShortcutActivity.resumeIntent(this)) },
+                        openAdvanced = { page = AppPage.RELAYS },
+                    )
                     AppPage.RELAYS -> savedPages.SaveableStateProvider(AppPage.RELAYS.name) {
                         Browser(
                             model = model,
@@ -129,10 +152,11 @@ class MainActivity : ComponentActivity() {
                             resume = { startActivity(VpnShortcutActivity.resumeIntent(this)) },
                             report = ::reportBug,
                             navigate = { page = it },
+                            back = backToHome,
                         )
                     }
-                    AppPage.CONFIG -> Config(handedness, back)
-                    AppPage.ABOUT -> AboutPage(handedness, updates.supported, update, updates::check, updates::showPrompt, back)
+                    AppPage.CONFIG -> Config(handedness, backToRelays)
+                    AppPage.ABOUT -> AboutPage(handedness, updates.supported, update, updates::check, updates::showPrompt, backToRelays)
                 }
                 if (savedHand == null) {
                     HandednessPrompt(appearance::chooseHandedness)
@@ -193,11 +217,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putParcelable("pending", pending)
+        outState.putBoolean("pendingAutoConnect", pendingAutoConnect)
         super.onSaveInstanceState(outState)
     }
 
     private fun requestTunnel(relay: Relay, transport: Transport) {
-        if (pending != null) return
+        if (pending != null || pendingAutoConnect) return
+        autoConnect.onManualConnect()
         val intent = VpnEngine.connectIntent(this, relay, transport)
         val prompt = VpnService.prepare(this)
         if (prompt == null) {
@@ -206,6 +232,25 @@ class MainActivity : ComponentActivity() {
             pending = intent
             consent.launch(prompt)
         }
+    }
+
+    private fun requestAutoConnect() {
+        if (pending != null || pendingAutoConnect) return
+        val prompt = VpnService.prepare(this)
+        if (prompt == null) {
+            startAutoConnect()
+        } else {
+            pendingAutoConnect = true
+            consent.launch(prompt)
+        }
+    }
+
+    private fun startAutoConnect() {
+        maybeRequestNotificationPermission()
+        autoConnect.start(
+            currentRelays = { model.browser.value.snapshot?.relays.orEmpty() },
+            awaitRelays = model::awaitRelays,
+        )
     }
 
     private fun configureKillSwitch() {
@@ -223,6 +268,10 @@ class MainActivity : ComponentActivity() {
 
     private fun startTunnel(intent: Intent) {
         startForegroundService(intent)
+        maybeRequestNotificationPermission()
+    }
+
+    private fun maybeRequestNotificationPermission() {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
             android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -256,6 +305,7 @@ private fun Browser(
     resume: () -> Unit,
     report: () -> Unit,
     navigate: (AppPage) -> Unit,
+    back: () -> Unit,
 ) {
     val browser by model.browser.collectAsStateWithLifecycle()
     val relays by model.relays.collectAsStateWithLifecycle()
@@ -350,6 +400,7 @@ private fun Browser(
             SessionStrip(handedness, session, disconnect, pause, resume)
             HorizontalDivider()
             HandedActions(handedness, Modifier.padding(horizontal = 8.dp)) {
+                TextButton(onClick = back) { Text(stringResource(R.string.back)) }
                 Box {
                     TextButton(onClick = { sortMenu = true }) { Text(stringResource(R.string.sort)) }
                     DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
@@ -514,7 +565,7 @@ private fun latencyLabel(transport: String, milliseconds: Long?, sampled: Boolea
 }
 
 @Composable
-private fun countryLabel(relay: Relay): String {
+internal fun countryLabel(relay: Relay): String {
     val name = relay.displayCountry(LocalConfiguration.current.locales[0])
         .ifBlank { stringResource(R.string.unknown_country) }
     val code = relay.flagCode() ?: return name

@@ -7,9 +7,10 @@ import org.softether.android.directory.WindowsRelayDirectory
 
 internal data class VpnConnection(
     val ip: String, val name: String, val transport: Transport, val tcp: Int, val udp: Int,
+    val attemptId: Long = 0L,
 ) {
-    constructor(relay: Relay, transport: Transport) : this(
-        relay.ip, relay.host.ifBlank { relay.ip }, transport, relay.tcp ?: 0, relay.udpPort ?: 0,
+    constructor(relay: Relay, transport: Transport, attemptId: Long = 0L) : this(
+        relay.ip, relay.host.ifBlank { relay.ip }, transport, relay.tcp ?: 0, relay.udpPort ?: 0, attemptId,
     )
 
     fun freshUdpPort(mappedPort: Int?, rows: List<Relay>): Int? =
@@ -17,6 +18,7 @@ internal data class VpnConnection(
 
     fun putExtras(intent: Intent): Intent = intent.putExtra("ip", ip).putExtra("name", name)
         .putExtra("transport", transport.name).putExtra("tcp", tcp).putExtra("udp", udp)
+        .putExtra("attemptId", attemptId)
 
     fun remember(context: Context) {
         preferences(context).edit().putString("ip", ip).putString("name", name)
@@ -39,7 +41,11 @@ internal data class VpnConnection(
             val ip = intent.getStringExtra("ip") ?: return null
             val name = intent.getStringExtra("name") ?: return null
             val transport = transport(intent.getStringExtra("transport")) ?: return null
-            return VpnConnection(ip, name, transport, intent.getIntExtra("tcp", 0), intent.getIntExtra("udp", 0))
+            return VpnConnection(
+                ip, name, transport,
+                intent.getIntExtra("tcp", 0), intent.getIntExtra("udp", 0),
+                intent.getLongExtra("attemptId", 0L),
+            )
         }
 
         private fun transport(name: String?) = Transport.entries.firstOrNull { it.name == name }

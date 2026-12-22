@@ -145,4 +145,27 @@
     <string name="sort_tcp">TCP 応答あり</string>
     <string name="tcp_checking">SoftEther TCP を確認中 · %1$d / %2$d</string>
     <string name="tcp_empty">SoftEther TCP の応答がありません。更新して再試行してください。</string>
+    <string name="auto_connect">自動接続</string>
+    <string name="advanced">詳細</string>
+    <string name="skip_country">この国をスキップ</string>
+    <string name="auto_connect_ready">接続の準備完了</string>
+    <string name="auto_connect_servers_ready">%1$d 台のサーバーが利用可能</string>
+    <string name="auto_connect_updating_servers">サーバー一覧を更新中…</string>
+    <string name="auto_connect_loading_servers">サーバーを読み込み中…</string>
+    <string name="auto_connect_connecting">自動接続中</string>
+    <string name="auto_connect_switching">次のサーバーへ切り替え中…</string>
+    <string name="auto_connect_attempt">試行 %1$d · %2$s</string>
+    <string name="auto_connect_order_score">VPN Gate スコア</string>
+    <string name="auto_connect_order_speed">高速順</string>
+    <string name="auto_connect_tried_count">%1$d / %2$d 台を試行済み</string>
+    <string name="auto_connect_waiting_response">応答を待機中 · %1$d秒</string>
+    <string name="auto_connect_fast_timeout">5秒タイムアウト · 残り %1$d秒</string>
+    <string name="auto_connect_waiting_network_paused">ネットワーク待機中 · タイマー一時停止</string>
+    <string name="auto_connect_skipped_countries">スキップ済み: %1$s</string>
+    <string name="auto_connect_last_error">前のサーバー: %1$s</string>
+    <string name="auto_connect_failed_no_servers">現在利用できる VPN Gate サーバーがありません。</string>
+    <string name="auto_connect_failed_exhausted">利用可能なサーバーに接続できませんでした。</string>
+    <string name="auto_connect_failed_all_skipped">国をスキップした結果、残りのサーバーがありません。</string>
+    <string name="auto_connect_failed_background">自動接続を続けるにはアプリを開いてください。</string>
+    <string name="auto_connect_ping">%1$d ms</string>
 </resources>

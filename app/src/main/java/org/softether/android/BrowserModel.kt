@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -80,6 +81,13 @@ internal class BrowserModel(application: Application) : AndroidViewModel(applica
         if (browser.value.refreshing) return
         browser.value = browser.value.copy(refreshing = true, failed = false)
         viewModelScope.launch { updateDirectory() }
+    }
+
+    suspend fun awaitRelays(): List<Relay> {
+        val cached = browser.value.snapshot?.relays.orEmpty()
+        if (cached.isNotEmpty()) return cached
+        if (!browser.value.refreshing) refresh()
+        return browser.first { !it.refreshing }.snapshot?.relays.orEmpty()
     }
 
     fun sortBy(order: Sort) {

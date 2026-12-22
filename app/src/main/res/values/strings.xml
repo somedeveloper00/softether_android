@@ -145,4 +145,27 @@
     <string name="sort_tcp">Responsive TCP relays</string>
     <string name="tcp_checking">Checking SoftEther TCP · %1$d of %2$d</string>
     <string name="tcp_empty">No SoftEther TCP replies. Refresh to try again.</string>
+    <string name="auto_connect">Auto Connect</string>
+    <string name="advanced">Advanced</string>
+    <string name="skip_country">Skip this country</string>
+    <string name="auto_connect_ready">Ready to connect</string>
+    <string name="auto_connect_servers_ready">Servers available: %1$d</string>
+    <string name="auto_connect_updating_servers">Updating server list…</string>
+    <string name="auto_connect_loading_servers">Loading servers…</string>
+    <string name="auto_connect_connecting">Auto connecting</string>
+    <string name="auto_connect_switching">Switching to next server…</string>
+    <string name="auto_connect_attempt">Attempt %1$d · %2$s</string>
+    <string name="auto_connect_order_score">VPN Gate score</string>
+    <string name="auto_connect_order_speed">Fastest speed</string>
+    <string name="auto_connect_tried_count">Tried %1$d of %2$d</string>
+    <string name="auto_connect_waiting_response">Waiting for timeout · %1$ds</string>
+    <string name="auto_connect_fast_timeout">5s timeout · %1$ds left</string>
+    <string name="auto_connect_waiting_network_paused">Waiting for network · timer paused</string>
+    <string name="auto_connect_skipped_countries">Skipped: %1$s</string>
+    <string name="auto_connect_last_error">Previous server: %1$s</string>
+    <string name="auto_connect_failed_no_servers">No VPN Gate servers are available right now.</string>
+    <string name="auto_connect_failed_exhausted">Could not connect to any available server.</string>
+    <string name="auto_connect_failed_all_skipped">No servers left after skipping countries.</string>
+    <string name="auto_connect_failed_background">Open the app to continue auto connecting.</string>
+    <string name="auto_connect_ping">%1$d ms</string>
 </resources>

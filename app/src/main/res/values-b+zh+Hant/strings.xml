@@ -145,4 +145,27 @@
     <string name="sort_tcp">TCP 有回應</string>
     <string name="tcp_checking">正在檢查 SoftEther TCP · %1$d / %2$d</string>
     <string name="tcp_empty">SoftEther TCP 無回應。請重新整理後再試。</string>
+    <string name="auto_connect">自動連線</string>
+    <string name="advanced">進階</string>
+    <string name="skip_country">略過此國家/地區</string>
+    <string name="auto_connect_ready">準備連線</string>
+    <string name="auto_connect_servers_ready">%1$d 台伺服器可用</string>
+    <string name="auto_connect_updating_servers">正在更新伺服器清單…</string>
+    <string name="auto_connect_loading_servers">正在載入伺服器…</string>
+    <string name="auto_connect_connecting">正在自動連線</string>
+    <string name="auto_connect_switching">正在切換至下一台伺服器…</string>
+    <string name="auto_connect_attempt">第 %1$d 次嘗試 · %2$s</string>
+    <string name="auto_connect_order_score">VPN Gate 評分</string>
+    <string name="auto_connect_order_speed">最高速度</string>
+    <string name="auto_connect_tried_count">已嘗試 %1$d / %2$d 台伺服器</string>
+    <string name="auto_connect_waiting_response">等待逾時 · %1$d 秒</string>
+    <string name="auto_connect_fast_timeout">5 秒逾時 · 剩餘 %1$d 秒</string>
+    <string name="auto_connect_waiting_network_paused">等待網路 · 計時已暫停</string>
+    <string name="auto_connect_skipped_countries">已略過：%1$s</string>
+    <string name="auto_connect_last_error">上一台伺服器：%1$s</string>
+    <string name="auto_connect_failed_no_servers">目前沒有可用的 VPN Gate 伺服器。</string>
+    <string name="auto_connect_failed_exhausted">無法連線至任何可用伺服器。</string>
+    <string name="auto_connect_failed_all_skipped">略過國家/地區後已無剩餘伺服器。</string>
+    <string name="auto_connect_failed_background">請開啟應用程式以繼續自動連線。</string>
+    <string name="auto_connect_ping">%1$d ms</string>
 </resources>

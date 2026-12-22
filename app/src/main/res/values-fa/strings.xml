@@ -145,4 +145,27 @@
     <string name="sort_tcp">سرورهای پاسخ‌گوی TCP</string>
     <string name="tcp_checking">بررسی SoftEther TCP · %1$d از %2$d</string>
     <string name="tcp_empty">پاسخی از SoftEther TCP دریافت نشد. برای تلاش دوباره فهرست را به‌روز کنید.</string>
+    <string name="auto_connect">اتصال خودکار</string>
+    <string name="advanced">پیشرفته</string>
+    <string name="skip_country">رد کردن این کشور</string>
+    <string name="auto_connect_ready">آمادهٔ اتصال</string>
+    <string name="auto_connect_servers_ready">%1$d سرور در دسترس</string>
+    <string name="auto_connect_updating_servers">در حال به‌روزرسانی فهرست سرورها…</string>
+    <string name="auto_connect_loading_servers">در حال بارگیری سرورها…</string>
+    <string name="auto_connect_connecting">در حال اتصال خودکار</string>
+    <string name="auto_connect_switching">در حال رفتن به سرور بعدی…</string>
+    <string name="auto_connect_attempt">تلاش %1$d · %2$s</string>
+    <string name="auto_connect_order_score">امتیاز VPN Gate</string>
+    <string name="auto_connect_order_speed">بیشترین سرعت</string>
+    <string name="auto_connect_tried_count">%1$d از %2$d سرور امتحان شد</string>
+    <string name="auto_connect_waiting_response">در انتظار پاسخ · %1$d ثانیه</string>
+    <string name="auto_connect_fast_timeout">مهلت ۵ ثانیه‌ای · %1$d ثانیه باقی‌مانده</string>
+    <string name="auto_connect_waiting_network_paused">در انتظار شبکه · زمان‌سنج متوقف شد</string>
+    <string name="auto_connect_skipped_countries">ردشده: %1$s</string>
+    <string name="auto_connect_last_error">سرور قبلی: %1$s</string>
+    <string name="auto_connect_failed_no_servers">در حال حاضر هیچ سرور VPN Gate در دسترس نیست.</string>
+    <string name="auto_connect_failed_exhausted">اتصال به هیچ‌یک از سرورهای موجود برقرار نشد.</string>
+    <string name="auto_connect_failed_all_skipped">پس از رد کردن کشورها سروری باقی نماند.</string>
+    <string name="auto_connect_failed_background">برای ادامهٔ اتصال خودکار برنامه را باز کنید.</string>
+    <string name="auto_connect_ping">%1$d ms</string>
 </resources>

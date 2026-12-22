@@ -55,6 +55,8 @@ internal data class TunnelState(
     val transport: Transport? = null,
     val phase: TunnelPhase = TunnelPhase.CONNECTING,
     val error: String? = null,
+    val attemptId: Long = 0L,
+    val serverIp: String = "",
 ) {
     val active get() = transport != null
     val stopping get() = active && (phase == TunnelPhase.PAUSING || phase == TunnelPhase.DISCONNECTING)
@@ -73,8 +75,8 @@ class VpnEngine : VpnService() {
         private val mutableState = MutableStateFlow(TunnelState())
         internal val state = mutableState.asStateFlow()
 
-        internal fun connectIntent(context: Context, relay: Relay, transport: Transport) =
-            VpnConnection(relay, transport).putExtras(Intent(context, VpnEngine::class.java).setAction(CONNECT))
+        internal fun connectIntent(context: Context, relay: Relay, transport: Transport, attemptId: Long = 0L) =
+            VpnConnection(relay, transport, attemptId).putExtras(Intent(context, VpnEngine::class.java).setAction(CONNECT))
 
         internal fun shortcutConnectIntent(context: Context, connection: VpnConnection) =
             connection.putExtras(Intent(context, VpnEngine::class.java).setAction(CONNECT_IF_IDLE))
@@ -147,8 +149,8 @@ class VpnEngine : VpnService() {
         val label = "${session.name} · ${session.transport.name}"
         VpnNotifier.createChannel(this)
         startForeground(VpnNotifier.ID, VpnNotifier.build(this, label, TunnelPhase.CONNECTING))
-        session.remember(this)
-        publishState(TunnelState(session.name, session.transport))
+        if (session.attemptId == 0L) session.remember(this)
+        publishState(TunnelState(session.name, session.transport, attemptId = session.attemptId, serverIp = session.ip))
         worker = Thread({
             runSession(session, label)
         }, "SoftEther VPN").also { it.start() }
@@ -160,9 +162,13 @@ class VpnEngine : VpnService() {
         if (worker != null) {
             updatePhase(phase)
         } else {
+            val stoppedAttemptId = currentSession?.attemptId ?: 0L
             currentSession = null
             stopForeground(STOP_FOREGROUND_REMOVE)
-            publishState(TunnelState(error = if (revoked) "VPN permission was revoked." else null))
+            publishState(TunnelState(
+                error = if (revoked) "VPN permission was revoked." else null,
+                attemptId = stoppedAttemptId,
+            ))
             stopSelf()
         }
     }
@@ -177,11 +183,12 @@ class VpnEngine : VpnService() {
 
     override fun onDestroy() {
         destroyed = true
+        val destroyedAttemptId = currentSession?.attemptId ?: 0L
         currentSession = null
         nextSession = null
         stopped = true
         wakeups.offer(Unit)
-        if (mutableState.value.active) publishState(TunnelState())
+        if (mutableState.value.active) publishState(TunnelState(attemptId = destroyedAttemptId))
         super.onDestroy()
     }
 
@@ -316,6 +323,7 @@ class VpnEngine : VpnService() {
                                 stopSelf()
                                 publishState(TunnelState(
                                     error = if (revoked) "VPN permission was revoked." else failureMessage,
+                                    attemptId = session.attemptId,
                                 ))
                             }
                         }
@@ -334,6 +342,7 @@ class VpnEngine : VpnService() {
     private fun updatePhase(phase: TunnelPhase) {
         val state = mutableState.value
         if (!state.active || state.phase == phase) return
+        if (phase == TunnelPhase.CONNECTED) currentSession?.takeIf { it.attemptId != 0L }?.remember(this)
         publishState(state.copy(phase = phase))
         notifications.notify(VpnNotifier.ID, VpnNotifier.build(this, "${state.server} · ${state.transport}", phase))
     }

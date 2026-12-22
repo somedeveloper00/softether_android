@@ -145,4 +145,27 @@
     <string name="sort_tcp">С ответом по TCP</string>
     <string name="tcp_checking">Проверка SoftEther TCP · %1$d из %2$d</string>
     <string name="tcp_empty">Нет ответов по SoftEther TCP. Обновите список для повтора.</string>
+    <string name="auto_connect">Автоподключение</string>
+    <string name="advanced">Расширенный</string>
+    <string name="skip_country">Пропустить эту страну</string>
+    <string name="auto_connect_ready">Готово к подключению</string>
+    <string name="auto_connect_servers_ready">Доступно серверов: %1$d</string>
+    <string name="auto_connect_updating_servers">Обновление списка серверов…</string>
+    <string name="auto_connect_loading_servers">Загрузка серверов…</string>
+    <string name="auto_connect_connecting">Автоподключение</string>
+    <string name="auto_connect_switching">Переключение на следующий сервер…</string>
+    <string name="auto_connect_attempt">Попытка %1$d · %2$s</string>
+    <string name="auto_connect_order_score">Оценка VPN Gate</string>
+    <string name="auto_connect_order_speed">Максимальная скорость</string>
+    <string name="auto_connect_tried_count">Проверено %1$d из %2$d серверов</string>
+    <string name="auto_connect_waiting_response">Ожидание ответа · %1$d с</string>
+    <string name="auto_connect_fast_timeout">Таймаут 5 с · осталось %1$d с</string>
+    <string name="auto_connect_waiting_network_paused">Ожидание сети · таймер на паузе</string>
+    <string name="auto_connect_skipped_countries">Пропущены: %1$s</string>
+    <string name="auto_connect_last_error">Предыдущий сервер: %1$s</string>
+    <string name="auto_connect_failed_no_servers">Сейчас нет доступных серверов VPN Gate.</string>
+    <string name="auto_connect_failed_exhausted">Не удалось подключиться ни к одному доступному серверу.</string>
+    <string name="auto_connect_failed_all_skipped">После пропуска стран не осталось серверов.</string>
+    <string name="auto_connect_failed_background">Откройте приложение, чтобы продолжить автоподключение.</string>
+    <string name="auto_connect_ping">%1$d мс</string>
 </resources>
