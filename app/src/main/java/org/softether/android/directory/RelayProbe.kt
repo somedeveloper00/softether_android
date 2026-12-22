@@ -89,9 +89,12 @@ internal object RelayProbe {
             checkActive()
             var endpoint = resolve(socket)
             // Verify the first segment against the nonce without sending VPN credentials.
-            val hello = ByteArray(RudpHandshake.HELLO_SIZE).also(random::nextBytes)
-            val replyKey = RudpHandshake.replyKey(hello.copyOf(RudpHandshake.NONCE_SIZE))
-            fun sendHello() = socket.send(DatagramPacket(hello, hello.size, endpoint))
+            val nonce = ByteArray(RudpHandshake.NONCE_SIZE).also(random::nextBytes)
+            val replyKey = RudpHandshake.replyKey(nonce)
+            fun sendHello() {
+                val hello = RudpHandshake.buildWindowsHello(nonce, random)
+                socket.send(DatagramPacket(hello, hello.size, endpoint))
+            }
             val started = nowMillis()
             var nextHello = started
             val packet = DatagramPacket(ByteArray(4096), 4096)

@@ -5,7 +5,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.softether.android.RudpHandshake
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -71,6 +73,7 @@ class RelayProbeTest {
     private fun DatagramSocket.replyToHello() {
         val request = DatagramPacket(ByteArray(39), 39)
         receive(request)
+        assertTrue(request.length in RudpHandshake.MIN_HELLO_SIZE..RudpHandshake.MAX_WINDOWS_HELLO_SIZE)
         val sha1 = MessageDigest.getInstance("SHA-1")
         val key = sha1.digest(request.data.copyOf(20) + byteArrayOf(0, 0, 0, 8) +
             "zurukko".encodeToByteArray())

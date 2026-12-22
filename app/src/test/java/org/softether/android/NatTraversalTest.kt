@@ -69,6 +69,7 @@ class NatTraversalTest {
 
                                 val hello = punchedPort.packet()
                                 assertEquals(first.socketAddress, hello.socketAddress)
+                                assertTrue(hello.length in RudpHandshake.MIN_HELLO_SIZE..RudpHandshake.MAX_WINDOWS_HELLO_SIZE)
                                 // A packet from the advertised peer still needs a valid first signature.
                                 punchedPort.send(DatagramPacket(ByteArray(80), 80, hello.socketAddress))
                                 val key = RudpHandshake.replyKey(hello.data.copyOf(RudpHandshake.NONCE_SIZE))
