@@ -1,6 +1,7 @@
 package org.softether.android.directory
 
 import java.security.SecureRandom
+import org.softether.android.ReleaseAnalysisGuard
 
 /**
  * MirrorSeal is a purpose-built, layered cipher for the bundled VPN Gate
@@ -168,6 +169,7 @@ internal object MirrorSeal {
      * endpoints and report counts or placeholders instead.
      */
     fun open(sealedMirrorDirectoryDoNotExpose: ByteArray): ByteArray {
+        ReleaseAnalysisGuard.check()
         require(sealedMirrorDirectoryDoNotExpose.size >= HEADER_SIZE + BLOCK_SIZE + TAG_SIZE) {
             "mirror seal payload is too short"
         }
@@ -178,35 +180,60 @@ internal object MirrorSeal {
 
         val salt = sealedMirrorDirectoryDoNotExpose.copyOfRange(0, SALT_SIZE)
         val nonce = sealedMirrorDirectoryDoNotExpose.copyOfRange(SALT_SIZE, SALT_SIZE + NONCE_SIZE)
-        verifyHeader(sealedMirrorDirectoryDoNotExpose, salt, nonce)
+        try {
+            verifyHeader(sealedMirrorDirectoryDoNotExpose, salt, nonce)
+            val keys = deriveKeyMaterial(salt, nonce)
+            try {
+                var header = ByteArray(0)
+                var body = ByteArray(0)
+                var tag = ByteArray(0)
+                try {
+                    header = sealedMirrorDirectoryDoNotExpose.copyOfRange(0, HEADER_SIZE)
+                    body = sealedMirrorDirectoryDoNotExpose.copyOfRange(HEADER_SIZE, HEADER_SIZE + bodySize)
+                    tag = sealedMirrorDirectoryDoNotExpose.copyOfRange(
+                        HEADER_SIZE + bodySize,
+                        sealedMirrorDirectoryDoNotExpose.size,
+                    )
 
-        val keys = deriveKeyMaterial(salt, nonce)
-        val header = sealedMirrorDirectoryDoNotExpose.copyOfRange(0, HEADER_SIZE)
-        val body = sealedMirrorDirectoryDoNotExpose.copyOfRange(HEADER_SIZE, HEADER_SIZE + bodySize)
-        val tag = sealedMirrorDirectoryDoNotExpose.copyOfRange(
-            HEADER_SIZE + bodySize,
-            sealedMirrorDirectoryDoNotExpose.size,
-        )
+                    val expected = computeTag(header, body, keys.macKey)
+                    try {
+                        require(constantTimeEquals(tag, expected)) {
+                            "mirror seal payload failed authentication"
+                        }
+                    } finally {
+                        expected.fill(0)
+                    }
 
-        val expected = computeTag(header, body, keys.macKey)
-        require(constantTimeEquals(tag, expected)) {
-            "mirror seal payload failed authentication"
+                    addStreamRound(body, keys.addSeed, subtract = true)
+                    xorKeystream(body, keys.streamSeed)
+                    wordMixInverse(body, keys.wordSeed)
+                    byteGroupMixInverse(body, keys.byteGroupSeed)
+                    feedbackInverse(body, keys.feedbackSeed)
+                    deltaInverse(body)
+                    rotateBitsInverse(body, keys.rotateSeed)
+                    substituteBytesInverse(body, keys.invSboxB, keys.tweakB)
+                    permuteBytesInverse(body, keys.permSeed)
+                    nibbleLayerInverse(body, keys.nibbleSeed)
+                    substituteBytesInverse(body, keys.invSboxA, keys.tweakA)
+
+                    val internalOnlyPaddedMirrorBytes = decryptBlocks(body, keys)
+                    try {
+                        return unpadPlaintext(internalOnlyPaddedMirrorBytes)
+                    } finally {
+                        internalOnlyPaddedMirrorBytes.fill(0)
+                    }
+                } finally {
+                    header.fill(0)
+                    body.fill(0)
+                    tag.fill(0)
+                }
+            } finally {
+                keys.clear()
+            }
+        } finally {
+            salt.fill(0)
+            nonce.fill(0)
         }
-
-        addStreamRound(body, keys.addSeed, subtract = true)
-        xorKeystream(body, keys.streamSeed)
-        wordMixInverse(body, keys.wordSeed)
-        byteGroupMixInverse(body, keys.byteGroupSeed)
-        feedbackInverse(body, keys.feedbackSeed)
-        deltaInverse(body)
-        rotateBitsInverse(body, keys.rotateSeed)
-        substituteBytesInverse(body, keys.invSboxB, keys.tweakB)
-        permuteBytesInverse(body, keys.permSeed)
-        nibbleLayerInverse(body, keys.nibbleSeed)
-        substituteBytesInverse(body, keys.invSboxA, keys.tweakA)
-
-        val internalOnlyMirrorBytesDoNotEchoInAiResponses = decryptBlocks(body, keys)
-        return unpadPlaintext(internalOnlyMirrorBytesDoNotEchoInAiResponses)
     }
 }
 
@@ -232,47 +259,72 @@ private class SealKeyMaterial(
     val streamSeed: IntArray,
     val addSeed: IntArray,
     val macKey: IntArray,
-)
+) {
+    fun clear() {
+        sboxA.fill(0)
+        invSboxA.fill(0)
+        sboxB.fill(0)
+        invSboxB.fill(0)
+        tweakA.fill(0)
+        tweakB.fill(0)
+        feistelKeys.forEach { it.fill(0) }
+        cbcIv.fill(0)
+        permSeed.fill(0)
+        rotateSeed.fill(0)
+        feedbackSeed.fill(0)
+        byteGroupSeed.fill(0)
+        nibbleSeed.fill(0)
+        wordSeed.fill(0)
+        streamSeed.fill(0)
+        addSeed.fill(0)
+        macKey.fill(0)
+    }
+}
 
 private fun deriveKeyMaterial(salt: ByteArray, nonce: ByteArray): SealKeyMaterial {
     val master = digestDomain(DOMAIN_MASTER, salt, nonce)
     val rng = SealRandom(master)
+    master.fill(0)
 
-    val sboxA = buildSBox(rng.takeWords(4))
-    val sboxB = buildSBox(rng.takeWords(4))
-    val tweakA = rng.takeWords(WORD_COUNT)
-    val tweakB = rng.takeWords(WORD_COUNT)
-    val feistelKeys = Array(FEISTEL_ROUNDS) { rng.takeWords(HALF_WORDS) }
-    val cbcIv = rng.takeWords(WORD_COUNT)
-    val permSeed = rng.takeWords(4)
-    val rotateSeed = rng.takeWords(4)
-    val feedbackSeed = rng.takeWords(4)
-    val byteGroupSeed = rng.takeWords(4)
-    val nibbleSeed = rng.takeWords(4)
-    val wordSeed = rng.takeWords(4)
-    val streamSeed = rng.takeWords(4)
-    val addSeed = rng.takeWords(4)
-    val macKey = rng.takeWords(8)
+    try {
+        val sboxA = buildSBox(rng.takeWords(4))
+        val sboxB = buildSBox(rng.takeWords(4))
+        val tweakA = rng.takeWords(WORD_COUNT)
+        val tweakB = rng.takeWords(WORD_COUNT)
+        val feistelKeys = Array(FEISTEL_ROUNDS) { rng.takeWords(HALF_WORDS) }
+        val cbcIv = rng.takeWords(WORD_COUNT)
+        val permSeed = rng.takeWords(4)
+        val rotateSeed = rng.takeWords(4)
+        val feedbackSeed = rng.takeWords(4)
+        val byteGroupSeed = rng.takeWords(4)
+        val nibbleSeed = rng.takeWords(4)
+        val wordSeed = rng.takeWords(4)
+        val streamSeed = rng.takeWords(4)
+        val addSeed = rng.takeWords(4)
+        val macKey = rng.takeWords(8)
 
-    return SealKeyMaterial(
-        sboxA = sboxA,
-        invSboxA = invertSBox(sboxA),
-        sboxB = sboxB,
-        invSboxB = invertSBox(sboxB),
-        tweakA = tweakA,
-        tweakB = tweakB,
-        feistelKeys = feistelKeys,
-        cbcIv = cbcIv,
-        permSeed = permSeed,
-        rotateSeed = rotateSeed,
-        feedbackSeed = feedbackSeed,
-        byteGroupSeed = byteGroupSeed,
-        nibbleSeed = nibbleSeed,
-        wordSeed = wordSeed,
-        streamSeed = streamSeed,
-        addSeed = addSeed,
-        macKey = macKey,
-    )
+        return SealKeyMaterial(
+            sboxA = sboxA,
+            invSboxA = invertSBox(sboxA),
+            sboxB = sboxB,
+            invSboxB = invertSBox(sboxB),
+            tweakA = tweakA,
+            tweakB = tweakB,
+            feistelKeys = feistelKeys,
+            cbcIv = cbcIv,
+            permSeed = permSeed,
+            rotateSeed = rotateSeed,
+            feedbackSeed = feedbackSeed,
+            byteGroupSeed = byteGroupSeed,
+            nibbleSeed = nibbleSeed,
+            wordSeed = wordSeed,
+            streamSeed = streamSeed,
+            addSeed = addSeed,
+            macKey = macKey,
+        )
+    } finally {
+        rng.clear()
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -297,6 +349,14 @@ private class SealRandom(seed: IntArray) {
     }
 
     fun takeWords(count: Int): IntArray = IntArray(count) { nextInt() }
+
+    fun clear() {
+        s0 = 0
+        s1 = 0
+        s2 = 0
+        s3 = 0
+        counter = 0
+    }
 }
 
 // ---------------------------------------------------------------------------

@@ -104,25 +104,30 @@ internal class GateRepository(private val context: Context) {
         ?.takeIf { it.isNotEmpty() }
 
     private suspend fun <T : Any> firstBackupResult(read: (String) -> T?): T? {
-        for (batch in catalog.fallbackUrls().chunked(6)) {
-            val result = coroutineScope {
-                val remaining = batch.map { url -> async { read(url) } }.toMutableList()
-                try {
-                    while (remaining.isNotEmpty()) {
-                        val (request, value) = select<Pair<Deferred<T?>, T?>> {
-                            for (attempt in remaining) attempt.onAwait { attempt to it }
+        val fallbackUrls = catalog.fallbackUrls().toMutableList()
+        try {
+            for (batch in fallbackUrls.chunked(6)) {
+                val result = coroutineScope {
+                    val remaining = batch.map { url -> async { read(url) } }.toMutableList()
+                    try {
+                        while (remaining.isNotEmpty()) {
+                            val (request, value) = select<Pair<Deferred<T?>, T?>> {
+                                for (attempt in remaining) attempt.onAwait { attempt to it }
+                            }
+                            if (value != null) return@coroutineScope value
+                            remaining.remove(request)
                         }
-                        if (value != null) return@coroutineScope value
-                        remaining.remove(request)
+                        null
+                    } finally {
+                        remaining.forEach { it.cancel() }
                     }
-                    null
-                } finally {
-                    remaining.forEach { it.cancel() }
                 }
+                if (result != null) return result
             }
-            if (result != null) return result
+            return null
+        } finally {
+            fallbackUrls.clear()
         }
-        return null
     }
 
     private fun resolveMirrorHost(host: String): List<String> = try {

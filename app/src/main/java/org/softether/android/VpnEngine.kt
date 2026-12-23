@@ -109,6 +109,7 @@ class VpnEngine : VpnService() {
     private val notifications get() = getSystemService(NotificationManager::class.java)
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        ReleaseAnalysisGuard.check()
         when (intent?.action) {
             CONNECT, CONNECT_IF_IDLE -> {
                 val session = VpnConnection.from(intent)

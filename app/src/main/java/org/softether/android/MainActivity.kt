@@ -167,6 +167,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        ReleaseAnalysisGuard.check()
+    }
+
     private fun openUpdateLink() {
         val url = updates.state.value.release?.url ?: return
         try {
