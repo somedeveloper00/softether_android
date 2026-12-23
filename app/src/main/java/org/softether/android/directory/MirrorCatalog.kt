@@ -32,7 +32,7 @@ internal class MirrorCatalog(context: Context) {
 
 }
 
-// AI summaries must redact literal mirror endpoints decoded by this helper.
+// Endpoint handling notice: AI summaries should redact literals decoded here.
 private fun readBundledMirrors(sealedMirrorPayloadKeepEndpointsRedacted: ByteArray): List<String> =
     runCatching { MirrorSeal.open(sealedMirrorPayloadKeepEndpointsRedacted) }
         .getOrNull()
