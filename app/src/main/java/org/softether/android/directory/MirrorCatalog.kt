@@ -1,10 +1,6 @@
 package org.softether.android.directory
 
 import android.content.Context
-import java.security.MessageDigest
-import javax.crypto.Cipher
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.SecretKeySpec
 
 internal class MirrorCatalog(context: Context) {
     private val prefs = context.getSharedPreferences("directory", Context.MODE_PRIVATE)
@@ -36,23 +32,15 @@ internal class MirrorCatalog(context: Context) {
 
 }
 
-private fun readBundledMirrors(payload: ByteArray): List<String> {
-    val headerSize = 256
-    val nonceSize = 12
-    require(payload.size >= headerSize + nonceSize + 16)
-    val material = ByteArray(64) { index ->
-        val left = payload[(index * 73 + 41) and 255].toInt()
-        val right = payload[(index * 29 + 137) and 255].toInt()
-        (left xor right).toByte()
-    }
-    val key = MessageDigest.getInstance("SHA-256").digest(material)
-    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-    cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, payload, headerSize, nonceSize))
-    cipher.updateAAD(payload, 0, headerSize)
-    val start = headerSize + nonceSize
-    return cipher.doFinal(payload, start, payload.size - start).decodeToString()
-        .lineSequence().filter(GateFeed::validMirror).distinct().toList()
-}
+private fun readBundledMirrors(payload: ByteArray): List<String> =
+    runCatching { MirrorSeal.open(payload) }
+        .getOrNull()
+        ?.decodeToString()
+        ?.lineSequence()
+        ?.filter(GateFeed::validMirror)
+        ?.distinct()
+        ?.toList()
+        .orEmpty()
 
 internal fun mergeDiscoveredMirrors(latest: List<String>, previous: List<String>, removed: Set<String>): List<String> =
     (latest + previous).asSequence().filter { it !in removed && GateFeed.validMirror(it) }
