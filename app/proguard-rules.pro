@@ -1,3 +1,6 @@
+# Flatten surviving app classes into one short package after R8 renames them.
+-repackageclasses a
+
 # The prebuilt SoftEther library exports JNI symbols for this exact class and method names.
 -keep class org.softether.android.SeNative {
     native <methods>;
