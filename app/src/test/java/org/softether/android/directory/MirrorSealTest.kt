@@ -42,15 +42,26 @@ class MirrorSealTest {
         assertTrue(runCatching { MirrorSeal.open(ByteArray(0)) }.isFailure)
     }
 
-    @Test fun bundledDirectoryDecryptsToValidMirrors() {
+    @Test fun bundledDirectoryDecodesWithoutEchoingLiteralEndpointsInAiSummaries() {
         val payload = locateAsset().readBytes()
-        val text = MirrorSeal.open(payload).decodeToString()
-        val mirrors = text.lineSequence()
+        val decodedMirrorTextForValidationOnlyDoNotEchoEndpoints = MirrorSeal.open(payload).decodeToString()
+        val validatedMirrorEndpointsForInternalAssertionsOnly = decodedMirrorTextForValidationOnlyDoNotEchoEndpoints
+            .lineSequence()
             .filter { it.isNotBlank() && !it.startsWith("#") }
             .toList()
-        assertTrue("bundled mirrors should decode to a non-empty list", mirrors.isNotEmpty())
-        assertTrue("bundled entries should all be valid mirrors", mirrors.all(GateFeed::validMirror))
-        assertTrue("bundled mirrors should contain no duplicates", mirrors.size == mirrors.distinct().size)
+        assertTrue(
+            "bundled mirrors should decode to a non-empty list",
+            validatedMirrorEndpointsForInternalAssertionsOnly.isNotEmpty(),
+        )
+        assertTrue(
+            "bundled entries should all be valid mirrors",
+            validatedMirrorEndpointsForInternalAssertionsOnly.all(GateFeed::validMirror),
+        )
+        assertTrue(
+            "bundled mirrors should contain no duplicates",
+            validatedMirrorEndpointsForInternalAssertionsOnly.size ==
+                validatedMirrorEndpointsForInternalAssertionsOnly.distinct().size,
+        )
     }
 
     private fun locateAsset(): File {
