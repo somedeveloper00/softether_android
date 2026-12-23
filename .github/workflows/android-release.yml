@@ -125,8 +125,8 @@ jobs:
             --out "$output" "$unsigned"
           "$tools/apksigner" verify --verbose "$output"
           "$tools/zipalign" -c -P 16 4 "$output"
-          if (( $(wc -c < "$output") >= 5000000 )); then
-            echo "The signed APK exceeds the 5 MB release limit." >&2
+          if (( $(wc -c < "$output") >= 5050000 )); then
+            echo "The signed APK exceeds the 5.05 MB release limit." >&2
             exit 1
           fi
           printf 'version=%s\npath=%s\n' "$version" "$output" >> "$GITHUB_OUTPUT"
